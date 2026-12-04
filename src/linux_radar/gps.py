@@ -17,6 +17,7 @@ from .engine import Fix
 # Motivnavi Link（Android アプリ）と共通の UUID。変えるときは両方変えること
 LINK_UUID = "5a1d7e2c-8b3f-4c6a-9e0d-6d6f74697667"
 LINK_CHANNEL = 23
+PROFILE_PATH = "/xyz/enoki/motivnavi/radar/link"
 KNOT = 0.514444
 STALE_SEC = 5.0
 
@@ -125,6 +126,8 @@ class LinkSource(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.error = ""
+        self.registered = False
+        self.last_connected = ""  # 最後につながった端末と時刻（診断用）
         self.conns = {}  # device path -> dict(fd, notifier, buf, parser, name)
         self._profile = None
         try:
@@ -136,7 +139,12 @@ class LinkSource(QObject):
             return
         dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
         self.dbus = dbus
-        self.bus = dbus.SystemBus()
+        try:
+            bus = dbus.SystemBus()
+        except dbus.DBusException:
+            self.error = "システムの D-Bus に接続できません"
+            return
+        self.bus = bus
         source = self
 
         class Profile(dbus.service.Object):
@@ -152,17 +160,33 @@ class LinkSource(QObject):
             def RequestDisconnection(self, path):
                 source._close(str(path))
 
-        self._profile = Profile(self.bus, "/xyz/enoki/motivnavi/radar/link")
+        self._profile = Profile(self.bus, PROFILE_PATH)
         self.bus.watch_name_owner("org.bluez", self._on_bluez)
 
     def _on_bluez(self, owner):
+        self.registered = False
         if not owner:
             self.error = "Bluetooth（BlueZ）が動いていません"
             return
+        self.register()
+
+    def register(self):
+        """BlueZ に「Motivnavi Link からの接続を受ける」プロファイルを登録する（何度呼んでもよい）"""
+        if not hasattr(self, "bus"):
+            return False
         try:
             mgr = self.dbus.Interface(self.bus.get_object("org.bluez", "/org/bluez"),
                                       "org.bluez.ProfileManager1")
-            mgr.RegisterProfile("/xyz/enoki/motivnavi/radar/link", LINK_UUID, {
+        except self.dbus.DBusException:
+            self.error = "Bluetooth（BlueZ）が動いていません"
+            self.registered = False
+            return False
+        try:
+            mgr.UnregisterProfile(PROFILE_PATH)
+        except self.dbus.DBusException:
+            pass
+        try:
+            mgr.RegisterProfile(PROFILE_PATH, LINK_UUID, {
                 "Name": "Motivnavi Link",
                 "Role": "server",
                 "Channel": self.dbus.UInt16(LINK_CHANNEL),
@@ -171,9 +195,12 @@ class LinkSource(QObject):
                 "AutoConnect": False,
             })
             self.error = ""
+            self.registered = True
         except self.dbus.DBusException as e:
-            if "AlreadyExists" not in str(e):
-                self.error = f"Bluetooth の登録に失敗しました: {e.get_dbus_message()}"
+            self.registered = False
+            self.error = f"Bluetooth の受信準備に失敗しました: {e.get_dbus_message()}"
+        self.devices_changed.emit()
+        return self.registered
 
     def _device_name(self, path):
         try:
@@ -190,6 +217,7 @@ class LinkSource(QObject):
         self.conns[path] = {"fd": fd, "notifier": notifier, "buf": b"",
                             "parser": NmeaParser(), "name": self._device_name(path)}
         notifier.activated.connect(lambda *_: self._on_read(path))
+        self.last_connected = f"{self.conns[path]['name']}（{time.strftime('%H:%M:%S')}）"
         self.devices_changed.emit()
 
     def _on_read(self, path):

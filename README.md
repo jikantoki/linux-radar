@@ -49,9 +49,17 @@ sudo apt install ./dist/linux-radar.deb
 
 ## Motivnavi Link（Android）との接続
 
-1. タブレットとスマホを Bluetooth でペアリング（Mediablue で使っていれば済んでいます）
-2. スマホに Motivnavi Link を入れ、画面の手順どおりに権限を許可して、このタブレットを「接続先」に登録
-3. 以後は、Bluetooth がつながるたびにスマホが自動で位置を送り始め、切れると止まります
+レー探の「スマホ連携」画面で行います。
+
+1. **Bluetooth を準備する（ワンクリック）**：Bluetooth のオン・rfkill の解除・サービスの起動・受信の準備・
+   ペアリング済み端末の「信頼」・`/etc/bluetooth/main.conf` の設定（`FastConnectable`・`AutoEnable`）をまとめて行います。
+   システムの設定を変えるときだけ pkexec でパスワードを聞きます（変更前の設定は `main.conf.linux-radar.bak` に保存）
+2. **スマホとペアリングする**：3分間この端末をスマホから見つけられる状態にします。スマホの Bluetooth 設定でペアリングすると、
+   その端末を自動で「信頼済み」にします
+3. スマホの Motivnavi Link で権限を許可し、「接続先を選ぶ」でこのタブレットを選びます
+4. 以後は、Bluetooth がつながるたびにスマホが自動で位置を送り始め、切れると止まります
+
+「いまの状態」に、つまずきやすい箇所（サービス・ブロック・受信の準備・接続の有無）が ✔／✖ で表示されます。
 
 通信は Bluetooth の RFCOMM（UUID `5a1d7e2c-8b3f-4c6a-9e0d-6d6f74697667`, チャンネル 23）で、
 中身は NMEA（`$GPRMC`・`$GPGGA`）を 1 秒ごとに送るだけです。

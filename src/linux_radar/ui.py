@@ -4,7 +4,7 @@ import time
 import webbrowser
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, Qt, QThread, QTimer, pyqtSignal
+from PyQt6.QtCore import QObject, QProcess, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon, QPixmap
 from PyQt6.QtWidgets import (QAbstractItemView, QScroller, QScrollerProperties, QCheckBox, QComboBox, QDialog,
                              QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QScroller, QScrollerProperties, 
                              QPushButton, QScrollArea, QSpinBox, QStackedWidget,
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from . import osm, store, transfer
+from . import bt, osm, store, transfer
 from .overlay import fmt_distance
 from .store import KINDS, PASS_KEY, STAGES
 
@@ -224,8 +224,14 @@ class StatusPage(QWidget):
         self.help_card, hl = card("warn")
         hrow = QHBoxLayout()
         hrow.setSpacing(20)
+        hcol = QVBoxLayout()
         self.help_label = label("")
-        hrow.addWidget(self.help_label, 1)
+        hcol.addWidget(self.help_label)
+        brow = QHBoxLayout()
+        brow.addWidget(button("スマホ連携の設定を開く", "primary", lambda: ctl.open_page("スマホ連携")))
+        brow.addStretch(1)
+        hcol.addLayout(brow)
+        hrow.addLayout(hcol, 1)
         if LINK_QR.is_file():
             qbox = QVBoxLayout()
             qbox.setSpacing(4)
@@ -663,6 +669,249 @@ class CamerasPage(QWidget):
                                 "（自分で追加・編集したものはそのまま残しています）")
 
 
+
+# ====================================================================== スマホ連携（Bluetooth）
+class LinkPage(QWidget):
+    """Motivnavi Link（Android）とつなぐための Bluetooth の状態確認・ワンクリック準備・ペアリング"""
+    PAIR_SECONDS = 180
+
+    def __init__(self, ctl):
+        super().__init__()
+        self.ctl = ctl
+        self.doc = bt.BluetoothDoctor(ctl.gps.link)
+        self.proc = None
+        self.pair_left = 0
+        self.known_paired = set()
+        inner = QWidget()
+        v = QVBoxLayout(inner)
+        v.setContentsMargins(30, 26, 30, 26)
+        v.setSpacing(14)
+        v.addWidget(label("スマホ連携", "h1"))
+        v.addWidget(label("Android スマホの Motivnavi Link から、Bluetooth で位置を受け取るための設定です。", "muted"))
+
+        c, cl = card()
+        cl.addWidget(label("いまの状態", "h2"))
+        self.state_label = label("")
+        cl.addWidget(self.state_label)
+        v.addWidget(c)
+
+        c, cl = card()
+        cl.addWidget(label("1. Bluetooth を準備する（ワンクリック）", "h2"))
+        cl.addWidget(label(
+            "Bluetooth のオン、ブロックの解除、サービスの起動、受信の準備、ペアリング済みの端末の「信頼」、"
+            "高速再接続と起動時に自動でオンにする設定を、まとめて行います。"
+            "システムの設定を変えるときだけパスワードを聞かれます"
+            "（設定を変えたときは Bluetooth が一度再起動し、音楽などの接続が数秒切れます）。", "muted"))
+        row = QHBoxLayout()
+        self.fix_btn = button("Bluetooth を準備する", "primary", self.run_fix)
+        row.addWidget(self.fix_btn)
+        row.addStretch(1)
+        cl.addLayout(row)
+        self.log = label("", "muted")
+        cl.addWidget(self.log)
+        v.addWidget(c)
+
+        c, cl = card()
+        cl.addWidget(label("2. スマホとペアリングする", "h2"))
+        cl.addWidget(label(
+            "<ol style='margin:0'>"
+            "<li>下のボタンを押すと、3分間この端末がスマホから見つけられるようになります。</li>"
+            "<li>スマホの「設定 → Bluetooth → 新しいデバイスとペア設定」で、下に出る名前を選びます。"
+            "両方の画面に同じ数字が出たら、両方で「ペア設定する」を押します。</li>"
+            "<li>スマホの Motivnavi Link で「接続先を選ぶ」から、この端末を選びます。</li>"
+            "</ol>"))
+        row = QHBoxLayout()
+        self.pair_btn = button("スマホとペアリングする（3分間）", None, self.start_pairing)
+        row.addWidget(self.pair_btn)
+        row.addStretch(1)
+        cl.addLayout(row)
+        self.pair_label = label("", "muted")
+        cl.addWidget(self.pair_label)
+        v.addWidget(c)
+
+        c, cl = card()
+        cl.addWidget(label("ペアリング済みの端末", "h2"))
+        self.dev_label = label("")
+        cl.addWidget(self.dev_label)
+        v.addWidget(c)
+        v.addStretch(1)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(scroll_page(inner))
+        self.timer = QTimer(self, interval=1000, timeout=self._tick)
+        self.timer.start()
+        self.refresh()
+
+    # -------------------------------------------------- 表示
+    @staticmethod
+    def _mark(ok, text, bad=""):
+        return (f"<span style='color:#4cd38a'>✔</span> {text}" if ok
+                else f"<span style='color:#ff8a8f'>✖</span> {bad or text}")
+
+    def refresh(self):
+        st = self.doc.state()
+        link = self.ctl.gps.link
+        rows = []
+        if not st["dbus"]:
+            rows.append(self._mark(False, "", "python3-dbus が入っていません（sudo apt install python3-dbus）"))
+        rows.append(self._mark(st["bluez"], "Bluetooth サービス（BlueZ）が動いています",
+                               "Bluetooth サービス（BlueZ）が動いていません"))
+        soft, hard = st["rfkill"]
+        if hard:
+            rows.append(self._mark(False, "", "Bluetooth が本体のスイッチ等でオフになっています（ハードウェアのブロック）"))
+        elif soft:
+            rows.append(self._mark(False, "", "Bluetooth がブロックされています（rfkill）"))
+        a = st["adapter"]
+        if a:
+            rows.append(self._mark(a["powered"], f"Bluetooth はオンです（この端末の名前：<b>{a['alias']}</b>）",
+                                   f"Bluetooth がオフです（この端末の名前：{a['alias']}）"))
+        else:
+            rows.append(self._mark(False, "", "Bluetooth のアダプターが見つかりません"))
+        if st["dbus"]:
+            rows.append(self._mark(link.registered, "Motivnavi Link からの接続を受けられます",
+                                   link.error or "Motivnavi Link からの接続を受ける準備ができていません"))
+        rows.append(self._mark(st["conf_ok"], "高速再接続・起動時に自動でオンの設定済み",
+                               "高速再接続・起動時に自動でオンの設定がまだです（任意）"))
+        names = link.connected_names()
+        if names:
+            rows.append(self._mark(True, f"Motivnavi Link とつながっています：<b>{'、'.join(names)}</b>"))
+        elif link.last_connected:
+            rows.append(f"最後に Motivnavi Link がつながったのは {link.last_connected}")
+        else:
+            rows.append("<span style='color:#9aa4ae'>まだ Motivnavi Link からの接続はありません</span>")
+        self.state_label.setText("<br>".join(rows))
+
+        if st["devices"]:
+            self.dev_label.setText("<br>".join(
+                f"<b>{d['alias'] or d['address']}</b>　<span style='color:#9aa4ae'>{d['address']}</span>　"
+                + ("接続中" if d["connected"] else "未接続") + "・"
+                + ("信頼済み" if d["trusted"] else "<span style='color:#ffd23f'>未信頼（準備ボタンで信頼済みにします）</span>")
+                for d in st["devices"]))
+        else:
+            self.dev_label.setText("<span style='color:#9aa4ae'>まだありません。上の「スマホとペアリングする」から登録してください。</span>")
+        return st
+
+    def _tick(self):
+        if self.pair_left > 0:
+            self.pair_left -= 1
+            st = self.doc.state()
+            # ペアリング中に新しく登録された端末は、自動で「信頼済み」にする
+            new = [d for d in st["devices"] if d["address"] not in self.known_paired]
+            if new:
+                self.doc.trust_paired(st)
+                self.known_paired |= {d["address"] for d in st["devices"]}
+                self.pair_label.setText(f"「{new[0]['alias']}」とペアリングしました。"
+                                        "スマホの Motivnavi Link で、接続先にこの端末を選んでください。")
+                self.pair_left = 0
+                self._end_pairing(st)
+            elif self.pair_left == 0:
+                self.pair_label.setText("時間切れです。もう一度押すと、また3分間見つけられるようになります。")
+                self._end_pairing(st)
+            else:
+                name = st["adapter"]["alias"] if st["adapter"] else ""
+                self.pair_label.setText(f"スマホから「<b>{name}</b>」として見えています（残り {self.pair_left} 秒）")
+        if self.isVisible():
+            self.refresh()
+
+    # -------------------------------------------------- ペアリング
+    def start_pairing(self):
+        st = self.doc.state()
+        if not st["adapter"] or not st["adapter"]["powered"]:
+            QMessageBox.information(self, APP_NAME, "先に「Bluetooth を準備する」を押して、Bluetooth をオンにしてください。")
+            return
+        try:
+            self.doc.set_adapter(st, Pairable=True, PairableTimeout=0,
+                                 DiscoverableTimeout=self.PAIR_SECONDS, Discoverable=True)
+        except Exception as e:  # noqa: BLE001
+            QMessageBox.warning(self, APP_NAME, f"見つけられる状態にできませんでした。\n{e}")
+            return
+        self.known_paired = {d["address"] for d in st["devices"]}
+        self.pair_left = self.PAIR_SECONDS
+        self.pair_btn.setEnabled(False)
+        self._tick()
+
+    def _end_pairing(self, st):
+        self.pair_btn.setEnabled(True)
+        try:
+            if st["adapter"]:
+                self.doc.set_adapter(st, Discoverable=False)
+        except Exception:  # noqa: BLE001
+            pass
+
+    # -------------------------------------------------- ワンクリック準備
+    def run_fix(self):
+        self.fix_btn.setEnabled(False)
+        self.lines = []
+        st = self.doc.state()
+        if not st["dbus"]:
+            self._say(False, "python3-dbus が無いため準備できません。sudo apt install python3-dbus を実行してください")
+            self.fix_btn.setEnabled(True)
+            return
+        if self.doc.need_root(st):
+            self._say(None, "システムの設定を整えています（パスワードを聞かれたら入力してください）…")
+            self.proc = QProcess(self)
+            self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+            self.proc.finished.connect(self._root_done)
+            self.proc.errorOccurred.connect(lambda *_: self._root_done())
+            cmd = bt.helper_command()
+            self.proc.start(cmd[0], cmd[1:])
+        else:
+            self._user_steps()
+
+    def _root_done(self, *_):
+        if self.proc is None:
+            return
+        out = bytes(self.proc.readAll()).decode(errors="ignore")
+        code = self.proc.exitCode()
+        self.proc = None
+        self.lines = [ln for ln in self.lines if not ln.endswith("…")]
+        got = False
+        for ln in out.splitlines():
+            if ln.startswith("OK "):
+                self._say(True, ln[3:]); got = True
+            elif ln.startswith("NG "):
+                self._say(False, ln[3:]); got = True
+        if not got:
+            self._say(False, "システムの設定を変えられませんでした（認証を取り消したか、pkexec が使えません）"
+                      if code else "システムの設定を確認しました")
+        # bluetoothd の再起動を少し待ってから続き
+        QTimer.singleShot(2500, self._user_steps)
+
+    def _user_steps(self):
+        st = self.doc.state()
+        if not st["bluez"] or not st["adapter"]:
+            self._say(False, "Bluetooth のアダプターが見つかりません。Bluetooth 付きの端末か、USB アダプターを確認してください")
+            self._finish()
+            return
+        try:
+            self.doc.set_adapter(st, Powered=True)
+            self.doc.set_adapter(st, Pairable=True, PairableTimeout=0)
+            self._say(True, f"Bluetooth をオンにしました（この端末の名前：{st['adapter']['alias']}）")
+        except Exception as e:  # noqa: BLE001
+            self._say(False, f"Bluetooth をオンにできませんでした：{e}")
+        if self.ctl.gps.link.register():
+            self._say(True, "Motivnavi Link からの接続を受ける準備をしました")
+        else:
+            self._say(False, self.ctl.gps.link.error or "接続を受ける準備に失敗しました")
+        st = self.doc.state()
+        n = self.doc.trust_paired(st)
+        if st["devices"]:
+            self._say(True, f"ペアリング済みの端末 {len(st['devices'])} 台を確認しました"
+                      + (f"（{n} 台を信頼済みにしました）" if n else "（すべて信頼済み）"))
+        else:
+            self._say(None, "まだペアリングした端末がありません。次の「スマホとペアリングする」へ進んでください")
+        self._finish()
+
+    def _say(self, ok, text):
+        mark = {True: "<span style='color:#4cd38a'>✔</span>", False: "<span style='color:#ff8a8f'>✖</span>",
+                None: "・"}[ok]
+        self.lines.append(f"{mark} {text}")
+        self.log.setText("<br>".join(self.lines))
+
+    def _finish(self):
+        self.fix_btn.setEnabled(True)
+        self.refresh()
+
 # ====================================================================== 設定
 AUTOSTART_NAME = "xyz.enoki.motivnavi.radar-autostart.desktop"
 
@@ -841,13 +1090,14 @@ class MainWindow(QMainWindow):
         self.status = StatusPage(ctl)
         self.cameras = CamerasPage(ctl)
         self.settings_page = SettingsPage(ctl)
+        self.link_page = LinkPage(ctl)
         self.about = AboutPage(ctl, self.show_welcome)
 
         self.nav = QListWidget()
         self.nav.setObjectName("nav")
         self.nav.setFixedWidth(200)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.pages = [("状態", self.status), ("オービス", self.cameras),
+        self.pages = [("状態", self.status), ("オービス", self.cameras), ("スマホ連携", self.link_page),
                       ("設定", self.settings_page), ("アプリ情報", self.about)]
         for title, page in self.pages:
             self.nav.addItem(QListWidgetItem(title))
@@ -875,6 +1125,11 @@ class MainWindow(QMainWindow):
             self.nav.show()
             self.stack.setCurrentWidget(self.pages[row][1])
             self.refresh()
+
+    def open_page(self, title):
+        for i, (t, _) in enumerate(self.pages):
+            if t == title:
+                self.nav.setCurrentRow(i)
 
     def show_welcome(self):
         self.welcome.refresh()

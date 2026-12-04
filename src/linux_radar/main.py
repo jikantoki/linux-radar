@@ -145,6 +145,10 @@ def main():
             self.window.raise_()
             self.window.activateWindow()
 
+        def open_page(self, title):
+            self.show_window()
+            self.window.open_page(title)
+
         def refresh_window(self):
             if self.window is not None and self.window.isVisible():
                 self.window.refresh()

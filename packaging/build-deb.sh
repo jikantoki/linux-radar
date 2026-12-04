@@ -29,6 +29,10 @@ install -d "$STAGE/DEBIAN" "$STAGE/usr/bin" "$PYDIR" "$SHARE/sounds" "$SHARE/voi
 # 本体
 install -m 644 "$ROOT"/src/linux_radar/*.py "$PYDIR/"
 install -m 755 "$ROOT/packaging/linux-radar.sh" "$STAGE/usr/bin/linux-radar"
+# Bluetooth の準備（root で動かすスクリプトと、そのための polkit の定義）
+install -D -m 755 "$ROOT/packaging/bt-setup.sh" "$STAGE/usr/lib/$PKGNAME/bt-setup"
+install -D -m 644 "$ROOT/packaging/xyz.enoki.motivnavi.radar.policy" \
+                  "$STAGE/usr/share/polkit-1/actions/xyz.enoki.motivnavi.radar.policy"
 
 # 同梱データ（警告音・読み上げ・OSM のオービス情報）
 install -m 644 "$ROOT"/data/sounds/*.mp3 "$SHARE/sounds/"
