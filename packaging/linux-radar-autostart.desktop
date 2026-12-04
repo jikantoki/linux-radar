@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Radar
+Name[ja]=レー探（見張り）
+Comment=ログイン時にオービス警報の見張りを始めます
+Exec=linux-radar --background
+Icon=linux-radar
+Terminal=false
+NoDisplay=true
+X-KDE-autostart-phase=2

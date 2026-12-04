@@ -1,0 +1,17 @@
+Package: linux-radar
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: all
+Installed-Size: @SIZE@
+Maintainer: ENOKI ELECTRONICS <info@enoki.xyz>
+Homepage: https://enoki.xyz
+Depends: python3, python3-pyqt6, python3-dbus, bluez
+Recommends: python3-pyqt6.qtmultimedia | mpv, gpsd, qt6-svg-plugins
+Description: Speed camera alert for Motivnavi OS
+ Linux Radar watches in the background and warns with sound and an
+ on-screen banner (with the current GPS speed) when approaching a speed
+ camera or an enforcement spot: from 1.5 km it starts tracking, then alerts
+ at 1 km, 500 m, 200 m and when passing. Position comes from gpsd (USB GPS)
+ or from an Android phone running Motivnavi Link over Bluetooth.
+ Camera locations: (c) OpenStreetMap contributors, ODbL 1.0.

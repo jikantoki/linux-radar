@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Linux Radar
+Name[ja]=レー探
+GenericName=Speed camera alert
+GenericName[ja]=オービス警報
+Comment=オービスや取締りスポットに近づくと、音と画面でお知らせします
+Exec=linux-radar
+Icon=linux-radar
+Terminal=false
+Categories=Utility;Maps;
+Keywords=レー探;レーダー;radar;オービス;取締り;速度;警報;GPS;speed camera;
+StartupWMClass=linux-radar
+StartupNotify=true

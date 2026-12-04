@@ -1,0 +1,16 @@
+Linux Radar
+Copyright (c) 2026 ENOKI ELECTRONICS (https://enoki.xyz)
+
+Speed camera locations (data/osm-cameras.json, and entries with
+"source": "osm" in ~/.local/share/linux-radar/cameras.json):
+  (c) OpenStreetMap contributors
+  Open Database License 1.0 - https://www.openstreetmap.org/copyright
+
+Distance announcements (data/voice/*.mp3) were synthesized with
+Open JTalk (Modified BSD License) using HTS voice "Mei":
+  Copyright (c) 2009-2013 Nagoya Institute of Technology,
+  Department of Computer Science / MMDAgent Project Team
+  Creative Commons Attribution 3.0 - https://creativecommons.org/licenses/by/3.0/
+
+The default alert sound (data/sounds/alert.mp3) was synthesized for this
+project.

@@ -1,0 +1,144 @@
+"""画面の警告表示（全画面のアプリの上にも出す）"""
+from PyQt6.QtCore import QPropertyAnimation, Qt, QTimer
+from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
+                             QVBoxLayout, QWidget)
+
+from .store import KINDS, PASS_KEY, STAGES
+
+STAGE_STYLE = {
+    "1000": ("#f2a20c", "#1b1300"),
+    "500": ("#ff6d1f", "#1d0b00"),
+    "200": ("#e3262f", "#ffffff"),
+    PASS_KEY: ("#1f8f5f", "#ffffff"),
+}
+STAGE_TEXT = {k: t for k, _, t in STAGES}
+STAGE_TEXT[PASS_KEY] = "通過しました"
+
+
+def fmt_distance(d):
+    if d >= 1000:
+        return f"{d / 1000:.1f} km"
+    return f"{int(round(d / 10.0) * 10)} m"
+
+
+class AlertOverlay(QWidget):
+    def __init__(self):
+        super().__init__(None, Qt.WindowType.ToolTip | Qt.WindowType.FramelessWindowHint |
+                         Qt.WindowType.WindowStaysOnTopHint |
+                         Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.camera_id = None
+        self.key = None
+        self.hide_timer = QTimer(self, singleShot=True, timeout=self.hide)
+
+        self.card = QFrame(self)
+        self.card.setObjectName("card")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.card)
+
+        self.title = QLabel()
+        self.title.setObjectName("title")
+        self.name = QLabel()
+        self.name.setObjectName("name")
+        self.name.setWordWrap(True)
+        self.dist = QLabel()
+        self.dist.setObjectName("dist")
+        left = QVBoxLayout()
+        left.setSpacing(2)
+        left.addWidget(self.title)
+        left.addWidget(self.dist)
+        left.addWidget(self.name)
+
+        self.speed = QLabel()
+        self.speed.setObjectName("speed")
+        self.speed.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self.unit = QLabel("km/h")
+        self.unit.setObjectName("unit")
+        self.unit.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.limit = QLabel()
+        self.limit.setObjectName("limit")
+        self.limit.setAlignment(Qt.AlignmentFlag.AlignRight)
+        right = QVBoxLayout()
+        right.setSpacing(0)
+        right.addWidget(self.speed)
+        right.addWidget(self.unit)
+        right.addWidget(self.limit)
+
+        row = QHBoxLayout(self.card)
+        row.setContentsMargins(28, 18, 28, 18)
+        row.addLayout(left, 3)
+        row.addLayout(right, 2)
+
+        self.fx = QGraphicsOpacityEffect(self.card)
+        self.card.setGraphicsEffect(self.fx)
+        self.anim = QPropertyAnimation(self.fx, b"opacity", self)
+        self.anim.setDuration(900)
+        self.anim.setKeyValueAt(0, 1.0)
+        self.anim.setKeyValueAt(0.25, 0.35)
+        self.anim.setKeyValueAt(0.5, 1.0)
+        self.anim.setKeyValueAt(0.75, 0.35)
+        self.anim.setKeyValueAt(1, 1.0)
+
+    # ---------------------------------------------------------------- 表示
+    def _style(self, key):
+        bg, fg = STAGE_STYLE.get(key, STAGE_STYLE["1000"])
+        self.setStyleSheet(f"""
+            #card {{ background:{bg}; border-radius:22px; border:3px solid rgba(255,255,255,.55); }}
+            QLabel {{ color:{fg}; background:transparent; }}
+            #title {{ font-size:34px; font-weight:800; }}
+            #dist {{ font-size:28px; font-weight:600; }}
+            #name {{ font-size:18px; }}
+            #speed {{ font-size:84px; font-weight:800; }}
+            #unit {{ font-size:20px; font-weight:600; }}
+            #limit {{ font-size:20px; font-weight:700; }}
+        """)
+
+    def _place(self):
+        scr = QGuiApplication.primaryScreen().availableGeometry()
+        w = min(780, int(scr.width() * 0.9))
+        self.setFixedWidth(w)
+        self.adjustSize()
+        self.move(scr.x() + (scr.width() - w) // 2, scr.y() + 16)
+
+    def show_alert(self, key, camera, distance, speed_kmh):
+        self.hide_timer.stop()
+        self.camera_id = camera["id"]
+        self.key = key
+        self._style(key)
+        kind = KINDS.get(camera.get("kind"), "オービス")
+        label = "オービス" if camera.get("kind") == "fixed" else kind
+        self.title.setText(f"{label} {STAGE_TEXT.get(key, '')}" if key != PASS_KEY
+                           else f"{label}を通過しました")
+        self.name.setText(camera.get("name") or "")
+        self.name.setVisible(bool(camera.get("name")))
+        lim = camera.get("limit")
+        self.limit.setText(f"制限 {lim} km/h" if lim else "")
+        self.update_values(distance, speed_kmh)
+        self._place()
+        self.show()
+        self.raise_()
+        self.anim.stop()
+        self.anim.start()
+        if key == PASS_KEY:
+            self.hide_timer.start(5000)
+
+    def update_values(self, distance, speed_kmh):
+        if self.key == PASS_KEY:
+            self.dist.setText("お疲れさまでした")
+        else:
+            self.dist.setText(f"残り {fmt_distance(distance)}")
+        self.speed.setText("--" if speed_kmh is None else f"{speed_kmh:.0f}")
+
+    def update_if(self, camera_id, distance, speed_kmh):
+        if self.isVisible() and camera_id == self.camera_id:
+            self.update_values(distance, speed_kmh)
+
+    def end_if(self, camera_id):
+        if camera_id == self.camera_id:
+            self.hide()
+
+    def mousePressEvent(self, e):  # タップで閉じる（次の段階でまた出る）
+        self.hide()
