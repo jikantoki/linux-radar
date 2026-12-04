@@ -6,11 +6,11 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon, QPixmap
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
+from PyQt6.QtWidgets import (QAbstractItemView, QScroller, QScrollerProperties, QCheckBox, QComboBox, QDialog,
                              QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                             QPushButton, QScrollArea, QSlider, QSpinBox, QStackedWidget,
+                             QPushButton, QScrollArea, QSpinBox, QStackedWidget,
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import osm, store, transfer
@@ -90,12 +90,26 @@ def card(name="card"):
     return f, lay
 
 
+def touch_scroll(area):
+    """指（とマウスのドラッグ）でなぞってスクロールできるようにする"""
+    vp = area.viewport()
+    QScroller.grabGesture(vp, QScroller.ScrollerGestureType.LeftMouseButtonGesture)
+    sc = QScroller.scroller(vp)
+    props = sc.scrollerProperties()
+    off = QScrollerProperties.OvershootPolicy.OvershootAlwaysOff
+    props.setScrollMetric(QScrollerProperties.ScrollMetric.HorizontalOvershootPolicy, off)
+    props.setScrollMetric(QScrollerProperties.ScrollMetric.VerticalOvershootPolicy, off)
+    props.setScrollMetric(QScrollerProperties.ScrollMetric.DragStartDistance, 0.004)
+    sc.setScrollerProperties(props)
+    return area
+
+
 def scroll_page(inner):
     sa = QScrollArea()
     sa.setWidgetResizable(True)
     sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     sa.setWidget(inner)
-    return sa
+    return touch_scroll(sa)
 
 
 def no_gps_help_html(link_error=""):
@@ -428,7 +442,9 @@ class CamerasPage(QWidget):
         hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for i in range(1, 5):
             hh.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.table.doubleClicked.connect(self.edit)
+        touch_scroll(self.table)
         v.addWidget(self.table, 1)
 
         row = QHBoxLayout()
@@ -709,13 +725,24 @@ class SettingsPage(QWidget):
         cb.toggled.connect(lambda on: s.__setitem__("voice_enabled", on))
         cl.addWidget(cb)
         row = QHBoxLayout()
+        # スクロールの中でも指で確実に操作できるよう、スライダーではなく −／＋ ボタンにする
         row.addWidget(QLabel("音量"))
-        vol = QSlider(Qt.Orientation.Horizontal, minimum=0, maximum=100, value=int(s["volume"]))
         self.vol_label = QLabel(f"{int(s['volume'])}%")
-        vol.valueChanged.connect(lambda x: self.vol_label.setText(f"{x}%"))
-        vol.sliderReleased.connect(lambda: s.__setitem__("volume", vol.value()))
-        row.addWidget(vol, 1)
+        self.vol_label.setMinimumWidth(70)
+        self.vol_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.vol_label.setObjectName("h2")
+
+        def step(d):
+            s["volume"] = max(0, min(100, int(s["volume"]) + d))
+            self.vol_label.setText(f"{s['volume']}%")
+        minus = button("－", None, lambda: step(-10))
+        plus = button("＋", None, lambda: step(10))
+        for b in (minus, plus):
+            b.setFixedWidth(72)
+        row.addWidget(minus)
         row.addWidget(self.vol_label)
+        row.addWidget(plus)
+        row.addStretch(1)
         cl.addLayout(row)
         v.addWidget(c)
 

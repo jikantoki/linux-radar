@@ -6,14 +6,13 @@ import sys
 APP_VERSION = "1.0.0"
 
 
-def _prefer_xwayland():
-    # 警告表示を全画面アプリ（Android Auto など）の上に確実に出すため、
-    # Wayland のセッションでも XWayland で動かす（LINUX_RADAR_QPA で上書き可）
+def _select_platform(overlay_helper):
+    # 本体の画面は Wayland のまま（タッチ操作のため）。
+    # 全画面アプリの上に出す警告表示だけ、別プロセスを XWayland で動かす。
     forced = os.environ.get("LINUX_RADAR_QPA")
-    if forced:
+    if forced and not overlay_helper:
         os.environ["QT_QPA_PLATFORM"] = forced
-    elif os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY") \
-            and not os.environ.get("QT_QPA_PLATFORM"):
+    elif overlay_helper and os.environ.get("DISPLAY"):
         os.environ["QT_QPA_PLATFORM"] = "xcb"
 
 
@@ -21,9 +20,10 @@ def main():
     ap = argparse.ArgumentParser(prog="linux-radar")
     ap.add_argument("--background", action="store_true", help="画面を開かずに見張りだけ始める")
     ap.add_argument("--quit", action="store_true", help="動いている レー探 を終了する")
+    ap.add_argument("--overlay-helper", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
 
-    _prefer_xwayland()
+    _select_platform(args.overlay_helper)
     from PyQt6.QtCore import QObject, QTimer
     from PyQt6.QtGui import QAction, QIcon
     from PyQt6.QtNetwork import QLocalServer, QLocalSocket
@@ -33,12 +33,15 @@ def main():
     from .audio import AlertPlayer
     from .engine import Engine
     from .gps import GpsManager
-    from .overlay import AlertOverlay
+    from .overlay import OverlayClient, run_helper
     from .store import PASS_KEY
 
     server_name = f"linux-radar-{os.getuid()}"
 
     app = QApplication(sys.argv)
+    if args.overlay_helper:
+        app.setQuitOnLastWindowClosed(False)
+        return run_helper(app)
     app.setApplicationName("linux-radar")
     app.setApplicationDisplayName("レー探")
     app.setDesktopFileName("xyz.enoki.motivnavi.radar")
@@ -66,7 +69,8 @@ def main():
             self.engine = Engine(self.settings)
             self.engine.set_cameras(self.store.cameras)
             self.player = AlertPlayer(self.settings, self)
-            self.overlay = AlertOverlay()
+            self.overlay = OverlayClient(self)
+            app.aboutToQuit.connect(self.overlay.shutdown)
             self.gps = GpsManager(self)
             self.gps.fix.connect(self.on_fix)
             self.gps.status_changed.connect(self.on_gps_status)

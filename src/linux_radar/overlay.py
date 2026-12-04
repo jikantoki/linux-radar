@@ -1,5 +1,15 @@
-"""画面の警告表示（全画面のアプリの上にも出す）"""
-from PyQt6.QtCore import QPropertyAnimation, Qt, QTimer
+"""画面の警告表示（全画面のアプリの上にも出す）
+
+Wayland では普通のウィンドウを全画面アプリの上に出せないため、警告表示だけを
+XWayland で動く小さな別プロセス（--overlay-helper）に任せる。
+本体の画面は Wayland のまま動くので、タッチ操作やスクロールが普通に効く。
+"""
+import json
+import os
+import sys
+from pathlib import Path
+
+from PyQt6.QtCore import QObject, QProcess, QProcessEnvironment, QPropertyAnimation, QSocketNotifier, Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
                              QVBoxLayout, QWidget)
@@ -142,3 +152,79 @@ class AlertOverlay(QWidget):
 
     def mousePressEvent(self, e):  # タップで閉じる（次の段階でまた出る）
         self.hide()
+
+
+# ====================================================================== 本体側の窓口
+class OverlayClient(QObject):
+    """AlertOverlay と同じ呼び方で使える。必要なら別プロセスに転送する"""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        use_helper = (QGuiApplication.platformName().startswith("wayland")
+                      and os.environ.get("DISPLAY")
+                      and not os.environ.get("LINUX_RADAR_OVERLAY_INPROC"))
+        self.local = None if use_helper else AlertOverlay()
+        self.proc = None
+
+    def _send(self, *msg):
+        if self.local is not None:
+            getattr(self.local, msg[0])(*msg[1:])
+            return
+        if self.proc is None or self.proc.state() == QProcess.ProcessState.NotRunning:
+            self._start_helper()
+        self.proc.write((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+
+    def _start_helper(self):
+        self.proc = QProcess(self)
+        env = QProcessEnvironment.systemEnvironment()
+        env.insert("QT_QPA_PLATFORM", "xcb")
+        pkg_parent = str(Path(__file__).resolve().parents[1])
+        env.insert("PYTHONPATH", pkg_parent + (os.pathsep + env.value("PYTHONPATH") if env.value("PYTHONPATH") else ""))
+        self.proc.setProcessEnvironment(env)
+        self.proc.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
+        self.proc.start(sys.executable, ["-m", "linux_radar", "--overlay-helper"])
+        self.proc.waitForStarted(3000)
+
+    def show_alert(self, key, camera, distance, speed_kmh):
+        self._send("show_alert", key, camera, distance, speed_kmh)
+
+    def update_if(self, camera_id, distance, speed_kmh):
+        self._send("update_if", camera_id, distance, speed_kmh)
+
+    def end_if(self, camera_id):
+        self._send("end_if", camera_id)
+
+    def shutdown(self):
+        if self.proc is not None:
+            self.proc.closeWriteChannel()
+            self.proc.waitForFinished(1000)
+
+
+def run_helper(app):
+    """--overlay-helper：標準入力から1行ずつ命令を受けて警告を表示する"""
+    overlay = AlertOverlay()
+    buf = bytearray()
+
+    def on_read():
+        try:
+            data = os.read(0, 65536)
+        except OSError:
+            data = b""
+        if not data:
+            app.quit()
+            return
+        buf.extend(data)
+        while b"\n" in buf:
+            line, _, rest = bytes(buf).partition(b"\n")
+            buf[:] = rest
+            try:
+                cmd, *args = json.loads(line)
+                if cmd in ("show_alert", "update_if", "end_if"):
+                    getattr(overlay, cmd)(*args)
+            except (ValueError, TypeError):
+                pass
+
+    notifier = QSocketNotifier(0, QSocketNotifier.Type.Read)
+    notifier.activated.connect(lambda *_: on_read())
+    app._overlay_keep = (overlay, notifier)
+    return app.exec()
