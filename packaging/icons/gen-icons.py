@@ -1,9 +1,11 @@
-"""Linux Radar のアイコン生成（Motivnavi シリーズ共通の「M」と書体で作図）
+"""Linux Radar（レー探）のアイコン生成
 
-Motivnavi OS（黒地に白い M）と並んでも一目で区別できるよう、
-地色を警告の赤にし、M の上に黄色の「警告の波」を付けています。
+レーダー探知機（レー探）の本体をモチーフにしたデザイン。
+黒い本体に赤い表示窓（「Radar」）、上から黄色い電波を受ける形です。
+大きいサイズは Motivnavi シリーズにならって下に「Linux Radar」の文字を入れ、
+48px 以下は文字を省いて本体を大きく描きます。
 
-  python3 packaging/icons/gen-icons.py [Inter-Regular.otf のパス]
+  python3 packaging/icons/gen-icons.py [Inter-Regular のパス] [Inter-Bold のパス]
 
 必要なもの: fonttools, PyQt6（PNG の書き出しに使用）
 """
@@ -18,23 +20,16 @@ from fontTools.ttLib import TTFont
 HERE = Path(__file__).resolve().parent
 NAME = "linux-radar"
 LABEL = "Linux Radar"
-LABEL_SIZE = 15.2
-BG_TOP = "#ef3a3f"
-BG_BOTTOM = "#c3141c"
+DISPLAY = "Radar"
+BG_TOP, BG_BOTTOM = "#2a3138", "#15191d"
+BODY, BODY_EDGE = "#0b0d10", "#5b6670"
+LCD_TOP, LCD_BOTTOM = "#ff4a3d", "#c3141c"
+WAVE = "#ffd23f"
 WHITE = "#ffffff"
-ACCENT = "#ffd23f"
-
-# Motivnavi OS ロゴの「M」（Motivnavi Cast の gen-icons.py と同じ採寸）
-M_POINTS = [(43.7, 31.3), (64, 47.3), (84.3, 31.3), (84.3, 68), (76.7, 70.7), (76.7, 48),
-            (64, 58), (51.3, 48), (51.3, 70.7), (43.7, 68)]
-
-
-def m_path(scale=1.0, cx=64, cy=51):
-    pts = [((x - 64) * scale + cx, (y - 51) * scale + cy) for x, y in M_POINTS]
-    return "M" + " L".join(f"{x:.2f},{y:.2f}" for x, y in pts) + " Z"
 
 
 def text_path(text, font_file, size, cx, baseline):
+    """文字列をアウトライン化して SVG path を返す（中央揃え）"""
     font = TTFont(font_file)
     gs = font.getGlyphSet()
     cmap = font.getBestCmap()
@@ -52,37 +47,52 @@ def text_path(text, font_file, size, cx, baseline):
     return " ".join(d)
 
 
-def arcs(cx, cy, radii, spread, width, color):
+def arc(cx, cy, r, a0, a1):
+    x0, y0 = cx + r * math.cos(math.radians(a0)), cy + r * math.sin(math.radians(a0))
+    x1, y1 = cx + r * math.cos(math.radians(a1)), cy + r * math.sin(math.radians(a1))
+    return f"M{x0:.2f},{y0:.2f} A{r:.2f},{r:.2f} 0 0 1 {x1:.2f},{y1:.2f}"
+
+
+def detector(k, cy, bold):
+    """レー探の本体＋電波。k は大きさの倍率、cy は本体の中心の高さ"""
+    w, h = 92 * k, 50 * k
+    x, y = 64 - w / 2, cy - h / 2
+    pad = 9 * k
     out = []
-    a0, a1 = math.radians(-90 - spread), math.radians(-90 + spread)
-    for r in radii:
-        x0, y0 = cx + r * math.cos(a0), cy + r * math.sin(a0)
-        x1, y1 = cx + r * math.cos(a1), cy + r * math.sin(a1)
-        out.append(f'<path d="M{x0:.2f},{y0:.2f} A{r:.2f},{r:.2f} 0 0 1 {x1:.2f},{y1:.2f}" '
-                   f'fill="none" stroke="{color}" stroke-width="{width:.2f}" stroke-linecap="round"/>')
-    return "\n  ".join(out)
+    # 電波（本体の上）
+    for r, o in ((14, 1.0), (26, .75), (38, .5)):
+        out.append(f'<path d="{arc(64, y, r * k, -150, -30)}" fill="none" stroke="{WAVE}" '
+                   f'stroke-width="{5 * k:.2f}" stroke-linecap="round" stroke-opacity="{o}"/>')
+    # 本体と表示窓
+    out.append(f'<rect x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" rx="{12 * k:.2f}" '
+               f'fill="{BODY}" stroke="{BODY_EDGE}" stroke-width="{2.5 * k:.2f}"/>')
+    out.append(f'<rect x="{x + pad:.2f}" y="{y + pad:.2f}" width="{w - 2 * pad:.2f}" '
+               f'height="{h - 2 * pad:.2f}" rx="{6 * k:.2f}" fill="url(#lcd)"/>')
+    # 表示窓の文字「Radar」
+    size = 21 * k
+    out.append(f'<path d="{text_path(DISPLAY, bold, size, 64, cy + size * 0.36)}" fill="{WHITE}"/>')
+    return out
 
 
 def svg(body):
     return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">\n'
-            '  <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'
-            f'<stop offset="0" stop-color="{BG_TOP}"/><stop offset="1" stop-color="{BG_BOTTOM}"/>'
-            '</linearGradient></defs>\n'
-            '  <rect width="128" height="128" fill="url(#bg)"/>\n'
-            f'  {body}\n</svg>\n')
+            '  <defs>\n'
+            f'    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{BG_TOP}"/>'
+            f'<stop offset="1" stop-color="{BG_BOTTOM}"/></linearGradient>\n'
+            f'    <linearGradient id="lcd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{LCD_TOP}"/>'
+            f'<stop offset="1" stop-color="{LCD_BOTTOM}"/></linearGradient>\n'
+            '  </defs>\n'
+            '  <rect width="128" height="128" fill="url(#bg)"/>\n  '
+            + "\n  ".join(body) + "\n</svg>\n")
 
 
-def build(variant, font):
-    if variant == "logo":
-        body = [arcs(64, 46.5, [9, 16, 23], 36, 4.2, ACCENT),
-                f'<path d="{m_path()}" fill="{WHITE}"/>',
-                f'<path d="{text_path(LABEL, font, LABEL_SIZE, 64, 97.5)}" fill="{WHITE}"/>']
-    else:  # 16〜48px 用：文字を省いて大きく
-        k = 1.32
-        cy = 64 + (47.3 - 51) * k - 1.5
-        body = [arcs(64, cy, [9 * k, 16 * k, 23 * k], 36, 4.2 * k, ACCENT),
-                f'<path d="{m_path(k, 64, 74)}" fill="{WHITE}"/>']
-    return svg("\n  ".join(body))
+def build(variant, regular, bold):
+    if variant == "logo":  # 本体＋下に名前（Motivnavi シリーズと同じ構成）
+        body = detector(0.82, 60, bold)
+        body.append(f'<path d="{text_path(LABEL, regular, 15.2, 64, 104)}" fill="{WHITE}"/>')
+    else:  # 48px 以下：文字を省いて本体を大きく
+        body = detector(1.0, 77, bold)
+    return svg(body)
 
 
 def render_png(svg_text, size, out):
@@ -100,8 +110,9 @@ def render_png(svg_text, size, out):
 
 
 if __name__ == "__main__":
-    font = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/opentype/inter/Inter-Regular.otf"
-    logo, mark = build("logo", font), build("mark", font)
+    regular = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/opentype/inter/Inter-Regular.otf"
+    bold = sys.argv[2] if len(sys.argv) > 2 else "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
+    logo, mark = build("logo", regular, bold), build("mark", regular, bold)
     (HERE / f"{NAME}.svg").write_text(logo)
     (HERE / f"{NAME}-mark.svg").write_text(mark)
     for s in (16, 22, 24, 32, 48, 64, 128, 256, 512):
