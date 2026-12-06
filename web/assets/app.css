@@ -23,7 +23,7 @@ a { color: #8ec5ff; }
 /* ---------------------------------------------------------------- 上のバー */
 .topbar {
   display: flex; align-items: center; gap: 16px; justify-content: space-between;
-  padding: 10px 18px; background: #101316; border-bottom: 1px solid var(--line);
+  padding: calc(10px + env(safe-area-inset-top)) 18px 10px; background: #101316; border-bottom: 1px solid var(--line);
   position: sticky; top: 0; z-index: 1000;
 }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none;
@@ -133,6 +133,16 @@ a { color: #8ec5ff; }
 .leaflet-bar a { background: var(--panel); color: var(--text); border-color: var(--line); }
 .leaflet-bar a:hover { background: var(--panel2); }
 .locate-btn { font-size: 18px; }
+
+.nav .install { color: #fff; background: var(--accent); }
+.nav .install:hover { background: #b81d25; }
+.nav [hidden] { display: none; }
+/* オフラインのとき */
+body.offline .topbar::after {
+  content: "オフライン：保存したデータで表示しています"; position: absolute; left: 50%; top: 100%;
+  transform: translateX(-50%); background: #3a1d1f; color: #ffb3b6; border: 1px solid var(--accent);
+  border-radius: 0 0 10px 10px; padding: 2px 12px; font-size: 12px; white-space: nowrap;
+}
 
 /* ---------------------------------------------------------------- 説明ページ */
 .doc { max-width: 860px; margin: 0 auto; padding: 24px 20px 60px; }

@@ -4,7 +4,32 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>説明 — レー探 取締スポット一覧</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#101316">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="レー探">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
   <link rel="icon" href="assets/icon.png">
+  <meta name="description" content="レー探 取締スポット一覧の使い方、マーカーの見かた、取締りの種類、データの出典。">
+  <!-- OGP（__SITE_ORIGIN__ は nginx がアクセスされたアドレスに置き換える） -->
+  <meta property="og:site_name" content="レー探 取締スポット一覧">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ja_JP">
+  <meta property="og:title" content="説明 — レー探 取締スポット一覧">
+  <meta property="og:description" content="使い方、マーカーの見かた、取締りの種類、データの出典など。">
+  <meta property="og:url" content="__SITE_ORIGIN__/about.html">
+  <meta property="og:image" content="__SITE_ORIGIN__/assets/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1920">
+  <meta property="og:image:height" content="1080">
+  <meta property="og:image:alt" content="レー探 取締スポット一覧 — オービスと信号無視・一時停止などの取締りスポットを地図でチェック">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="説明 — レー探 取締スポット一覧">
+  <meta name="twitter:description" content="使い方、マーカーの見かた、取締りの種類、データの出典など。">
+  <meta name="twitter:image" content="__SITE_ORIGIN__/assets/og.jpg">
+  <link rel="canonical" href="__SITE_ORIGIN__/about.html">
   <link rel="stylesheet" href="assets/app.css">
   <style>
     .mk-demo { position: relative; display: inline-block; width: 46px; height: 46px; }
@@ -21,6 +46,7 @@
     <nav class="nav">
       <a href="./">地図と一覧</a>
       <a href="about.html" aria-current="page">説明</a>
+      <button type="button" class="linklike install" id="install-btn" hidden>インストール</button>
       <button type="button" class="linklike" data-open-maker>製作者情報</button>
     </nav>
   </header>
@@ -43,7 +69,8 @@
       <li>左の一覧（スマホでは下の「一覧」ボタン）から場所を選ぶと、地図がその場所へ移動して詳しい情報が出ます。</li>
       <li>上の検索欄で名前（「環七」「湾岸」など）を絞り込めます。種類や出典のボタンを押すと、その種類を表示・非表示にできます。</li>
       <li>地図左上の「◎」で現在地を表示します（ブラウザーの位置情報の許可が必要です）。</li>
-      <li>詳しい情報の「この場所のリンク」をコピーすると、その場所を開いた状態のページを人に送れます。</li>
+      <li>詳しい情報の「この場所のリンク」をコピーすると、その場所を開いた状態のページを人に送れます。
+        アドレスの最後に <code>#map=13/35.68/139.76</code>（ズーム/緯度/経度）を付けると、その範囲を表示した状態で開きます。</li>
     </ol>
 
     <h2>マーカーの見かた</h2>

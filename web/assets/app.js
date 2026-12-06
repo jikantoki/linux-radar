@@ -23,6 +23,7 @@
   const map = L.map("map", { zoomControl: true, preferCanvas: false }).fitBounds(JAPAN);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
+    crossOrigin: true,  // オフライン用に保存できるよう CORS で取る
     attribution: '地図 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
   }).addTo(map);
   map.attributionControl.setPrefix(false);
@@ -191,7 +192,10 @@
 
   function openFromHash() {
     const m = location.hash.match(/^#spot=(.+)$/);
-    if (m) focusSpot(decodeURIComponent(m[1]));
+    if (m) return focusSpot(decodeURIComponent(m[1]));
+    // #map=ズーム/緯度/経度 でその範囲を表示（OpenStreetMap と同じ書き方）
+    const v = location.hash.match(/^#map=(\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/);
+    if (v) map.setView([+v[2], +v[3]], +v[1]);
   }
 
   // ------------------------------------------------------------ 操作

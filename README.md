@@ -75,6 +75,13 @@ docker compose up -d
 - データは `data/osm-cameras.json` と `data/preset-cameras.json` をそのまま読みます。
   CSV を直して `python3 tools/presets.py` を実行すれば、ページを再読み込みするだけで反映されます
 - ページの中身は `web/`、nginx の設定は `docker/nginx.conf`。止めるときは `docker compose down`
+- **PWA 対応**：ブラウザーの「インストール」（ページ右上のボタン）でアプリとして使えます。一度開いたページと見た地図は
+  保存され、オフラインでも表示できます（インストールとオフライン動作は https か localhost で開いたときだけ有効）。
+  ページの中身を変えたら `web/sw.js` の `VERSION` を上げてください
+- **OGP**：SNS にリンクを貼ると `web/assets/og.jpg`（1920×1080）が出ます。`og:url` などのアドレスは、nginx が
+  アクセスされたアドレス（リバースプロキシの `X-Forwarded-Proto` / `X-Forwarded-Host` があればそちら）に自動で置き換えます
+- OGP 画像と PWA のスクリーンショット（`web/assets/screenshots/`）は、ページを起動した状態で
+  `python3 tools/make-web-images.py` を実行すると作り直せます（playwright が必要）
 
 ## 独自に調べたオービス情報（data/preset-cameras.csv）
 

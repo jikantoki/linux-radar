@@ -1,5 +1,24 @@
-// どのページでも使う部品：製作者情報ダイアログ
+// どのページでも使う部品：製作者情報ダイアログ・PWA（オフライン対応とインストール）
 (function () {
+  // ---------------------------------------------------------------- PWA
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("sw.js").catch((e) => console.warn("サービスワーカーを登録できませんでした", e));
+    });
+  }
+  let installEvent = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installEvent = e;
+    const b = document.getElementById("install-btn");
+    if (b) b.hidden = false;
+  });
+  window.addEventListener("appinstalled", () => {
+    installEvent = null;
+    const b = document.getElementById("install-btn");
+    if (b) b.hidden = true;
+  });
+
   const MAKER_HTML = `
 <dialog id="maker-dialog" class="dialog" aria-labelledby="maker-title">
   <form method="dialog" class="dialog-body">
@@ -30,6 +49,22 @@
 </dialog>`;
 
   function setup() {
+    const ib = document.getElementById("install-btn");
+    if (ib) {
+      ib.hidden = !installEvent;
+      ib.addEventListener("click", async () => {
+        if (!installEvent) return;
+        installEvent.prompt();
+        await installEvent.userChoice.catch(() => null);
+        installEvent = null;
+        ib.hidden = true;
+      });
+    }
+    // オフラインのときは知らせる
+    const net = () => document.body.classList.toggle("offline", !navigator.onLine);
+    window.addEventListener("online", net);
+    window.addEventListener("offline", net);
+    net();
     document.body.insertAdjacentHTML("beforeend", MAKER_HTML);
     const dlg = document.getElementById("maker-dialog");
     document.querySelectorAll("[data-open-maker]").forEach((b) =>
