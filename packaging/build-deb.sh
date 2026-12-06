@@ -58,7 +58,11 @@ install -m 644 "$ROOT/packaging/copyright" "$STAGE/usr/share/doc/$PKGNAME/copyri
 find "$STAGE/usr" "$STAGE/etc" -type d -exec chmod 755 {} +
 SIZE="$(du -sk "$STAGE/usr" | cut -f1)"
 sed -e "s/@VERSION@/$VERSION/" -e "s/@SIZE@/$SIZE/" "$ROOT/packaging/control.in" > "$STAGE/DEBIAN/control"
-install -m 755 "$ROOT/packaging/prerm" "$STAGE/DEBIAN/prerm"
+# メンテナースクリプト（Windows で編集して CRLF になっていても動くよう、改行を LF にそろえる）
+for s in prerm postinst; do
+  sed 's/\r$//' "$ROOT/packaging/$s" > "$STAGE/DEBIAN/$s"
+  chmod 755 "$STAGE/DEBIAN/$s"
+done
 echo "/etc/xdg/autostart/xyz.enoki.motivnavi.radar-autostart.desktop" > "$STAGE/DEBIAN/conffiles"
 
 dpkg-deb --root-owner-group -Zxz --build "$STAGE" "$DEB" >/dev/null

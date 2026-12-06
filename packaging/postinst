@@ -1,0 +1,67 @@
+#!/bin/sh
+# インストール・アップデートが終わったら、いまログインしているユーザーの画面で
+# レー探 を裏で起動する（アップデート前の版は prerm で止めている）。
+# ・ログインしていないユーザーは、次のログインで /etc/xdg/autostart から起動する
+# ・「ログインしたら自動で見張りを始める」をオフにしたユーザーでは起動しない
+# ・LINUX_RADAR_NO_START=1 を付けて apt を実行すると、ここでは起動しない
+# 起動できなくてもインストールは失敗させない
+set -u
+
+case "${1:-}" in
+  configure|abort-upgrade|abort-remove|abort-deconfigure) ;;
+  *) exit 0 ;;
+esac
+[ -n "${LINUX_RADAR_NO_START:-}" ] && exit 0
+command -v loginctl >/dev/null 2>&1 || exit 0
+command -v systemd-run >/dev/null 2>&1 || exit 0
+[ -d /run/systemd/system ] || exit 0   # chroot（OS イメージの作成中など）では何もしない
+
+AUTOSTART=xyz.enoki.motivnavi.radar-autostart.desktop
+# 画面のあるセッションから引き継ぐ環境変数
+VARS='DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP|XDG_SESSION_DESKTOP|KDE_FULL_SESSION|KDE_SESSION_VERSION|QT_QPA_PLATFORMTHEME|LANG|LANGUAGE'
+NL='
+'
+done_uids=" "
+
+for sid in $(loginctl list-sessions --no-legend 2>/dev/null | awk '{print $1}'); do
+  type=$(loginctl show-session "$sid" -p Type --value 2>/dev/null) || continue
+  case "$type" in wayland|x11) ;; *) continue ;; esac
+  # ログイン画面（SDDM などの greeter）は除く
+  [ "$(loginctl show-session "$sid" -p Class --value 2>/dev/null)" = "user" ] || continue
+  uid=$(loginctl show-session "$sid" -p User --value 2>/dev/null) || continue
+  case "$done_uids" in *" $uid "*) continue ;; esac
+  done_uids="$done_uids$uid "
+  user=$(id -nu "$uid" 2>/dev/null) || continue
+  rt="/run/user/$uid"
+  [ -S "$rt/bus" ] || continue
+
+  # 自動起動をオフにしているユーザーは飛ばす
+  home=$(getent passwd "$user" | cut -d: -f6)
+  if [ -n "$home" ] && [ -f "$home/.config/autostart/$AUTOSTART" ] &&
+     grep -q '^Hidden=true' "$home/.config/autostart/$AUTOSTART" 2>/dev/null; then
+    continue
+  fi
+
+  # デスクトップのプロセスから、画面につなぐための環境変数をもらう
+  set --
+  for pid in $(pgrep -u "$uid" -x 'plasmashell|kwin_wayland|kwin_x11|gnome-shell|xfce4-session|lxqt-session' 2>/dev/null); do
+    [ -r "/proc/$pid/environ" ] || continue
+    envs=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -E "^($VARS)=") || continue
+    oldifs=$IFS
+    IFS=$NL
+    for kv in $envs; do
+      set -- "$@" "--setenv=$kv"
+    done
+    IFS=$oldifs
+    break
+  done
+
+  if runuser -u "$user" -- env XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
+       systemd-run --user --quiet --collect --no-block "$@" /usr/bin/linux-radar --background \
+       >/dev/null 2>&1; then
+    echo "レー探: $user の画面で見張りを始めました"
+  else
+    echo "レー探: $user の画面で起動できませんでした（次のログインで自動で起動します）" >&2
+  fi
+done
+exit 0
