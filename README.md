@@ -83,8 +83,8 @@ docker compose up -d
 - **PWA 対応**：ブラウザーの「インストール」（ページ右上のボタン）でアプリとして使えます。一度開いたページと見た地図は
   保存され、オフラインでも表示できます（インストールとオフライン動作は https か localhost で開いたときだけ有効）。
   ページの中身を変えたら `web/sw.js` の `VERSION` を上げてください
-- **OGP**：SNS にリンクを貼ると `web/assets/og.jpg`（1920×1080）が出ます。`og:url` などのアドレスは、nginx が
-  アクセスされたアドレス（リバースプロキシの `X-Forwarded-Proto` / `X-Forwarded-Host` があればそちら）に自動で置き換えます
+- **OGP**：SNS にリンクを貼ると `web/assets/og.jpg`（1920×1080）が出ます。`og:url`・`og:image` などのアドレスは
+  公開先の `https://speed.enoki.xyz` で書いています（別の場所で公開するときは `web/index.html`・`web/about.html` を書き換えてください）
 - OGP 画像と PWA のスクリーンショット（`web/assets/screenshots/`）は、ページを起動した状態で
   `python3 tools/make-web-images.py` を実行すると作り直せます（playwright が必要）
 

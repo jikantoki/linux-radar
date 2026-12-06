@@ -3,7 +3,7 @@
 // ・取締スポットのデータは、つながるときは最新を取り、つながらないときは前回の分を使う
 // ・地図の画像は一度見た場所を保存して再利用する（増えすぎたら古いものから消す）
 // 中身を変えたら VERSION を上げること
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL = `radar-shell-${VERSION}`;
 const DATA = "radar-data";
 const TILES = "radar-tiles";
