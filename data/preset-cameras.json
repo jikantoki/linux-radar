@@ -1,8 +1,8 @@
 {
  "source": "レー探（エノキ電気）が独自に調べて追加したオービス情報",
  "note": "data/preset-cameras.csv から tools/presets.py で作るファイル。直接編集しないこと",
- "updated_at": "2026-12-07",
- "last_id": 47,
+ "updated_at": "2026-12-06",
+ "last_id": 49,
  "cameras": [
   {
    "id": "preset-0001",
@@ -24,7 +24,7 @@
    "kind": "fixed",
    "direction": null,
    "axis": null,
-   "limit": 60,
+   "limit": 100,
    "memo": "",
    "enabled": true
   },
@@ -565,6 +565,30 @@
    "direction": null,
    "axis": null,
    "limit": null,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0048",
+   "name": "首都高小松川線　上り　両国駅付近",
+   "lat": 35.6922012,
+   "lon": 139.7986154,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 60,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0049",
+   "name": "国道1号線　下り　馬込駅付近",
+   "lat": 35.5935051,
+   "lon": 139.7110147,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 60,
    "memo": "",
    "enabled": true
   }

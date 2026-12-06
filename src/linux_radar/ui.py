@@ -3,8 +3,8 @@ import os
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, QProcess, Qt, QThread, QTimer, pyqtSignal
-from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtCore import QObject, QProcess, Qt, QThread, QTimer, QUrl, pyqtSignal
+from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
 from PyQt6.QtWidgets import (QAbstractItemView, QButtonGroup, QScroller, QScrollerProperties, QCheckBox, QComboBox, QDialog,
                              QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
@@ -23,6 +23,8 @@ CHECK = (store.ASSET_DIR / "ui" / "check.svg").as_posix()
 # Motivnavi Link の入手先（APK の直接ダウンロード）。変えるときは tools/gen-qr.py で QR も作り直す
 LINK_DOWNLOAD_URL = "https://github.com/jikantoki/motivnavi-link/raw/main/app-release.apk"
 LINK_QR = store.ASSET_DIR / "ui" / "link-qr.png"
+# 取締スポット一覧の Web 版（このリポジトリの web/ を公開したもの）
+WEB_URL = "https://speed.enoki.xyz"
 
 STYLE = f"""
 QWidget {{ background:#15191d; color:#eef1f4; font-size:17px; }}
@@ -468,7 +470,9 @@ class CamerasPage(QWidget):
         row.addStretch(1)
         v.addLayout(row)
         v.addWidget(label("OSM 由来のデータ：© <a style='color:#9ad' href='https://www.openstreetmap.org/copyright'>"
-                          "OpenStreetMap contributors</a>（ODbL）", "muted"))
+                          "OpenStreetMap contributors</a>（ODbL）　"
+                          f"Web 版の取締スポット一覧：<a style='color:#9ad' href='{WEB_URL}'>{WEB_URL.split('//')[1]}</a>",
+                          "muted"))
         self.refresh()
 
     def _selected(self):
@@ -1333,6 +1337,17 @@ class AboutPage(QWidget):
         v.addWidget(label("Motivnavi OS 用のオービス・取締りスポット警報アプリ。<br>"
                           "製作：エノキ電気 ENOKI ELECTRONICS（<a style='color:#9ad' href='https://enoki.xyz'>"
                           "https://enoki.xyz</a>）"))
+        c, cl = card()
+        cl.addWidget(label("Web 版の取締スポット一覧", "h2"))
+        cl.addWidget(label(
+            "登録しているオービスと取締りスポットは、スマホやパソコンのブラウザーからも地図で確かめられます"
+            f"（アプリとしてインストールも可）。<br><a style='color:#9ad' href='{WEB_URL}'>{WEB_URL}</a>"))
+        row = QHBoxLayout()
+        row.addWidget(button("ブラウザーで開く", None, lambda: QDesktopServices.openUrl(QUrl(WEB_URL))))
+        row.addStretch(1)
+        cl.addLayout(row)
+        v.addWidget(c)
+
         c, cl = card()
         cl.addWidget(label("データと素材", "h2"))
         cl.addWidget(label(
