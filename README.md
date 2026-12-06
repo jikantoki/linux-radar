@@ -10,14 +10,20 @@ Motivnavi OS 用のオービス・取締りスポット警報アプリです（�
 - ログインと同時に裏で起動して見張り続けます（ウィンドウを閉じても止まりません。トレイから開けます）
 - オービスの **1.5km 手前から判定** を始め、**1km・500m・200m・通過時** に警告
   - 画面：全画面のアプリ（Android Auto など）の上に、残り距離と **GPS から求めた今の速度** を大きく表示
-  - 音：最初に警告音（好きな mp3 に変更可）→ 続けて残り距離を読み上げ
+  - 音：最初に警告音（好きな mp3 に変更可）→ 続けて残り距離を読み上げ。音量は 0〜200%（既定 200%）
   - 距離ごとに警告のオン・オフを設定画面で切り替え
 - 誤報を減らす判定
   - 進行方向の前方（±40°）にあり、実際に近づいているものだけ対象
   - 取り締まる向きが分かっているオービスは、向きが合うときだけ
   - OSM から取得するときに、一方通行の道の上にあるオービスは向きを、対面通行の道なら道路の軸を自動で推定
 - オービス情報は端末内の JSON（`~/.local/share/linux-radar/cameras.json`）に保存し、画面から追加・編集・削除
-  - 最初の情報は OpenStreetMap（`highway=speed_camera`）から無料で取得。「OSM から更新」で取り直しても、自分で追加・編集・削除した内容は保たれます
+  - OpenStreetMap（`highway=speed_camera`）から取得済みのオービス情報（`data/osm-cameras.json`）を **最初から同梱**。インストールしてすぐ使えます
+  - アプリの更新で同梱データが新しくなると、自分で追加・編集・削除した内容を保ったまま一度だけ取り込みます
+  - 取り直しは「設定」画面の「OpenStreetMap から取り直す」から（自分で追加・編集・削除した内容は保たれます）
+- **地図画面**：OpenStreetMap の地図に、オービスの位置・取り締まる向き・制限速度と、現在地・進行方向を表示
+  - 指でなぞって移動、2本指でつまんで拡大・縮小、ダブルタップで拡大、＋／－ボタン
+  - 「✎ 編集」で、十字の位置や現在地に追加、タップして選んだオービスの編集・移動（ドラッグか「十字の位置へ移動」）・削除
+  - 見た場所の地図は `~/.cache/linux-radar/tiles` に保存し、オフラインでも表示します
 - オービス情報の **インポート・エクスポート**（「オービス」画面）
   - **JSON**：レー探どうしで丸ごとやり取りする形式。GeoJSON（Point）も読み込めます
   - **CSV**：Excel などで編集する形式（UTF-8 BOM 付きで書き出し。読み込みは UTF-8 / Shift_JIS、
@@ -45,6 +51,7 @@ sudo apt install ./dist/linux-radar.deb
 
 - `python3-pyqt6`・`python3-dbus`・`bluez`（Kubuntu には入っています）
 - 音の再生：`python3-pyqt6.qtmultimedia`（無ければ `mpv` で鳴らします）
+- 100% を超える音量（既定 200%、最大 200%）で鳴らすには `mpv`（または `ffplay`）。deb の推奨パッケージに入っています
 - USB の GPS 受信機を使うなら `gpsd`
 
 ## Motivnavi Link（Android）との接続
@@ -80,7 +87,7 @@ python3 tools/fetch-osm.py   # data/osm-cameras.json を更新
 
 | 場所 | 内容 |
 |---|---|
-| `src/linux_radar/` | 本体（`main.py` 常駐・トレイ、`engine.py` 判定、`gps.py` gpsd と Bluetooth、`ui.py` 画面、`overlay.py` 警告表示、`audio.py` 音、`store.py` JSON、`transfer.py` インポート・エクスポート、`osm.py` OSM 取得） |
+| `src/linux_radar/` | 本体（`main.py` 常駐・トレイ、`engine.py` 判定、`gps.py` gpsd と Bluetooth、`ui.py` 画面、`mapview.py` 地図、`overlay.py` 警告表示、`audio.py` 音、`store.py` JSON、`transfer.py` インポート・エクスポート、`osm.py` OSM 取得） |
 | `data/` | 既定の警告音・読み上げ音声・同梱の OSM データ |
 | `packaging/` | deb 用のファイルとアイコン（`icons/gen-icons.py` で再生成） |
 | `tests/` | 判定ロジックのシミュレーションなど（`python3 tests/test_engine.py`） |

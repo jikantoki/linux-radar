@@ -42,7 +42,34 @@ assert c1["direction"] == 0.0 and c1["axis"] is None and "東名" in c1["name"],
 assert c2["direction"] is None and abs(c2["axis"] - 90) < 1 and c2["limit"] == 60, c2
 print("OSM 変換 OK:", c1["name"], c1["direction"], "/", c2["name"], c2["axis"])
 
-# --- JSON の保存とマージ
+# --- 同梱データ：初回は同梱のオービス情報から作る
+bundled = store.bundled_cameras()
+s = store.CameraStore()
+assert len(bundled["cameras"]) > 0 and len(s.cameras) == len(bundled["cameras"]), len(s.cameras)
+assert s.meta.get("osm_timestamp") == bundled["osm_timestamp"]
+print("同梱データ OK:", len(s.cameras), "件", bundled["osm_timestamp"])
+
+# 同梱データが新しくなったら、自分の追加・編集・削除を保ったまま取り込む
+first = s.cameras[0]["id"]
+s.add(store.new_camera(name="同梱テスト", lat=35.0, lon=139.0))
+s.delete(first)
+s.meta["osm_timestamp"] = "2000-01-01T00:00:00Z"  # 古い版のアプリで作ったデータのつもり
+s.meta.pop("bundled_timestamp", None)
+s.save()
+s = store.CameraStore()
+assert s.meta["osm_timestamp"] == bundled["osm_timestamp"]
+assert s.get(first) is None and any(c["name"] == "同梱テスト" for c in s.cameras)
+assert len(s.cameras) == len(bundled["cameras"]), len(s.cameras)
+s.meta["osm_timestamp"] = "2000-01-01T00:00:00Z"  # 一度取り込んだ版は、二度は取り込まない
+s.save()
+n = len(s.cameras)
+s.delete(s.cameras[0]["id"])
+assert len(store.CameraStore().cameras) == n - 1
+print("同梱データの更新 OK")
+
+# --- JSON の保存とマージ（ここからは同梱データの影響を受けないよう空のデータで）
+store.CAMERAS_FILE.unlink()
+store.ASSET_DIR = Path(tempfile.mkdtemp())
 s = store.CameraStore()
 assert s.cameras == []
 s.merge_osm(d)
@@ -58,3 +85,18 @@ assert names == ["名前を変えた", "新しいもの", "自分で追加"], na
 s2 = store.CameraStore()
 assert len(s2.cameras) == 3 and 1 in s2.deleted_osm_ids
 print("JSON マージ OK:", names, "保存先:", store.CAMERAS_FILE)
+
+# --- 設定：音量は 0〜200%、旧版の既定（90%）は 200% にする
+import json  # noqa: E402
+store.SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+store.SETTINGS_FILE.write_text(json.dumps({"volume": 90, "welcome_done": True}))
+assert store.Settings()["volume"] == 200
+store.SETTINGS_FILE.write_text(json.dumps({"volume": 60}))
+assert store.Settings()["volume"] == 60
+store.SETTINGS_FILE.write_text(json.dumps({"volume": 90, "settings_version": 2}))
+assert store.Settings()["volume"] == 90
+store.SETTINGS_FILE.write_text(json.dumps({"volume": 999, "settings_version": 2}))
+assert store.Settings()["volume"] == 200
+store.SETTINGS_FILE.unlink()
+assert store.Settings()["volume"] == 200
+print("音量の設定 OK")

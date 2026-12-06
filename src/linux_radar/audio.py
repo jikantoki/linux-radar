@@ -1,6 +1,8 @@
 """警告音の再生：最初の音（mp3, 選択可）→ 残り距離の音声 の順に鳴らす
 
 Qt Multimedia が使えればそれで、使えなければ mpv / ffplay で鳴らす。
+音量は 0〜200%。Qt Multimedia は 100% までしか出せないので、
+100% を超えるときは mpv / ffplay の音量フィルターで増幅して鳴らす。
 """
 import shutil
 from pathlib import Path
@@ -47,7 +49,9 @@ class AlertPlayer(QObject):
     def play_files(self, files):
         files = [Path(f) for f in files if f and Path(f).is_file()]
         self.stop()
-        if self.player is not None:
+        if self._volume() > 100 and self.can_amplify():
+            self._play_external(files)  # 増幅は外部プレーヤーで
+        elif self.player is not None:
             self.queue = files
             self._next()
         else:
@@ -61,14 +65,23 @@ class AlertPlayer(QObject):
             self.proc.kill()
 
     def _volume(self):
-        return max(0, min(100, int(self.settings["volume"])))
+        """設定の音量（0〜200 %）"""
+        try:
+            return max(0, min(store.MAX_VOLUME, int(self.settings["volume"])))
+        except (TypeError, ValueError):
+            return 100
+
+    @staticmethod
+    def can_amplify():
+        """100% を超える音量で鳴らせるか（mpv か ffplay が必要）"""
+        return bool(shutil.which("mpv") or shutil.which("ffplay"))
 
     # -- Qt Multimedia
     def _next(self):
         if not self.queue:
             return
         f = self.queue.pop(0)
-        self.output.setVolume(self._volume() / 100.0)
+        self.output.setVolume(min(100, self._volume()) / 100.0)
         self.player.setSource(QUrl.fromLocalFile(str(f)))
         self.player.play()
 
@@ -86,15 +99,21 @@ class AlertPlayer(QObject):
     def _play_external(self, files):
         if not files:
             return
+        vol = self._volume()
+        gain = f"{vol / 100:.2f}"
         if shutil.which("mpv"):
-            args = ["--no-video", "--really-quiet", "--no-terminal",
-                    f"--volume={self._volume()}"] + [str(f) for f in files]
+            if vol > 100:
+                # mpv の --volume は 3 乗カーブなので、増幅は音量フィルター（倍率そのまま）で行う
+                level = ["--volume=100", f"--af=lavfi=[volume={gain}]"]
+            else:
+                level = [f"--volume={vol}"]
+            args = ["--no-video", "--really-quiet", "--no-terminal"] + level + [str(f) for f in files]
             prog = "mpv"
         elif shutil.which("ffplay"):
             # ffplay は1ファイルずつなので、順番に呼ぶ
             self.queue = files[1:]
-            args = ["-nodisp", "-autoexit", "-loglevel", "quiet",
-                    "-volume", str(self._volume()), str(files[0])]
+            level = ["-af", f"volume={gain}"] if vol > 100 else ["-volume", str(vol)]
+            args = ["-nodisp", "-autoexit", "-loglevel", "quiet"] + level + [str(files[0])]
             prog = "ffplay"
         else:
             return

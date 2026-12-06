@@ -23,6 +23,9 @@ USER_VOICE_DIR = DATA_DIR / "voice"
 STAGES = [("1000", 1000, "1km先"), ("500", 500, "500m先"), ("200", 200, "200m先")]
 PASS_KEY = "pass"
 
+MAX_VOLUME = 200  # 100% を超えると音を増幅して鳴らす
+SETTINGS_VERSION = 2
+
 KINDS = {"fixed": "固定オービス", "spot": "取締りスポット", "other": "その他"}
 
 DEFAULT_SETTINGS = {
@@ -30,9 +33,10 @@ DEFAULT_SETTINGS = {
     "start_distance": 1500,      # 判定を始める距離 (m)
     "prefix_sound": "",          # 最初に鳴らす mp3（空なら既定の音）
     "voice_enabled": True,       # 残り距離の読み上げ
-    "volume": 90,                # 0〜100
+    "volume": 200,               # 0〜200（%）。100 を超えると増幅して鳴らす
     "front_filter": True,        # 進行方向の前方にあるオービスだけ対象にする
     "welcome_done": False,
+    "settings_version": SETTINGS_VERSION,
 }
 
 
@@ -64,6 +68,15 @@ class Settings:
                     self.data["alerts"].update({kk: bool(vv) for kk, vv in v.items()})
                 elif k in self.data:
                     self.data[k] = v
+            if saved.get("settings_version", 1) < 2:
+                # 旧版の既定（90%）のままなら、新しい既定の 200% にする
+                if saved.get("volume") in (None, 90):
+                    self.data["volume"] = DEFAULT_SETTINGS["volume"]
+                self.data["settings_version"] = SETTINGS_VERSION
+        try:
+            self.data["volume"] = max(0, min(MAX_VOLUME, int(self.data["volume"])))
+        except (TypeError, ValueError):
+            self.data["volume"] = DEFAULT_SETTINGS["volume"]
 
     def __getitem__(self, key):
         return self.data[key]
@@ -86,6 +99,11 @@ class Settings:
 # ---------------------------------------------------------------- 音声ファイル
 def default_prefix_sound():
     return ASSET_DIR / "sounds" / "alert.mp3"
+
+
+def bundled_cameras():
+    """アプリに同梱しているオービス情報（OpenStreetMap から取得済みのもの）"""
+    return _read_json(ASSET_DIR / "osm-cameras.json") or {}
 
 
 def voice_file(key):
@@ -130,11 +148,22 @@ class CameraStore:
     # -- 読み込み
     def load(self):
         data = _read_json(CAMERAS_FILE)
+        seed = bundled_cameras()
+        seed_ts = seed.get("osm_timestamp") or ""
         if not isinstance(data, dict):
             # 初回は同梱の OSM データから作る
-            seed = _read_json(ASSET_DIR / "osm-cameras.json") or {}
             data = {"cameras": [], "deleted_osm_ids": []}
             self._apply_osm(data, seed)
+            if seed_ts:
+                data["bundled_timestamp"] = seed_ts
+            _atomic_write(CAMERAS_FILE, data)
+        elif seed.get("cameras") and seed_ts > max(data.get("osm_timestamp") or "",
+                                                    data.get("bundled_timestamp") or ""):
+            # アプリの更新で同梱データが新しくなったら一度だけ取り込む
+            # （自分で追加・編集・削除した分は保つ。取り込み済みの版は bundled_timestamp に記録）
+            data.setdefault("cameras", [])
+            self._apply_osm(data, seed)
+            data["bundled_timestamp"] = seed_ts
             _atomic_write(CAMERAS_FILE, data)
         self.meta = {k: v for k, v in data.items() if k not in ("cameras", "deleted_osm_ids")}
         self.deleted_osm_ids = set(data.get("deleted_osm_ids") or [])

@@ -1,7 +1,6 @@
-"""画面（ようこそ・状態・オービス一覧と編集・設定・このアプリについて）"""
+"""画面（ようこそ・状態・オービス一覧と編集・地図・設定・このアプリについて）"""
 import os
 import time
-import webbrowser
 from pathlib import Path
 
 from PyQt6.QtCore import QObject, QProcess, Qt, QThread, QTimer, pyqtSignal
@@ -14,6 +13,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QScroller, QScrollerProperties, 
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from . import bt, osm, store, transfer
+from .mapview import MapWidget
 from .overlay import fmt_distance
 from .store import KINDS, PASS_KEY, STAGES
 
@@ -43,6 +43,7 @@ QPushButton:disabled {{ color:#6b747c; }}
 QPushButton#primary {{ background:{ACCENT}; color:#fff; }}
 QPushButton#primary:pressed {{ background:#b81d25; }}
 QPushButton#danger {{ background:#4a2326; color:#ffb3b6; }}
+QPushButton:checked {{ background:{ACCENT}; color:#fff; }}
 QListWidget#nav {{ background:#101316; border:none; font-size:19px; outline:0; }}
 QListWidget#nav::item {{ padding:18px 16px; border-left:5px solid transparent; }}
 QListWidget#nav::item:selected {{ background:#1f252b; color:#fff; border-left:5px solid {ACCENT}; }}
@@ -128,7 +129,6 @@ def no_gps_help_html(link_error=""):
 # ====================================================================== ようこそ
 class WelcomePage(QWidget):
     finished = pyqtSignal()
-    download = pyqtSignal()
 
     def __init__(self, ctl):
         super().__init__()
@@ -158,8 +158,8 @@ class WelcomePage(QWidget):
             "画面には GPS から求めた<b>今の速度</b>も大きく表示します。</li>"
             "<li><b>進行方向の前にあるものだけ</b>を対象にするので、"
             "反対車線や横道のオービスでの誤報を減らせます。</li>"
-            "<li><b>オービス情報は自分で追加・編集・削除</b>できます（この端末内の JSON に保存）。"
-            "最初の情報は OpenStreetMap から無料で取得します。</li>"
+            "<li><b>オービス情報は最初から入っています</b>（OpenStreetMap のデータを同梱）。"
+            "一覧や地図から自分で追加・編集・削除もできます（この端末内の JSON に保存）。</li>"
             "<li><b>警告音は好きな mp3 に変更</b>でき、距離ごとにオン・オフできます。</li>"
             "</ul>"))
         v.addWidget(c)
@@ -175,14 +175,9 @@ class WelcomePage(QWidget):
         v.addWidget(c)
 
         c, cl = card()
-        cl.addWidget(label("オービス情報を用意する", "h2"))
+        cl.addWidget(label("オービス情報", "h2"))
         self.data_label = label("", "muted")
         cl.addWidget(self.data_label)
-        row = QHBoxLayout()
-        self.dl_btn = button("OpenStreetMap から取得する", None, self.download.emit)
-        row.addWidget(self.dl_btn)
-        row.addStretch(1)
-        cl.addLayout(row)
         v.addWidget(c)
 
         v.addWidget(label("※ 登録されていないオービスや、撤去済みのものが含まれることがあります。"
@@ -201,13 +196,13 @@ class WelcomePage(QWidget):
         osm_n, user_n = self.ctl.store.counts()
         ts = self.ctl.store.meta.get("osm_timestamp")
         if osm_n:
-            self.data_label.setText(f"取得済み：OpenStreetMap から {osm_n} 件"
-                                    + (f"（{ts[:10]} 時点）" if ts else "")
-                                    + (f"、自分で追加 {user_n} 件" if user_n else "")
-                                    + "。あとから「オービス」画面で更新もできます。")
+            self.data_label.setText(f"日本国内のオービス {osm_n} 件を登録済みです"
+                                    + (f"（OpenStreetMap {ts[:10]} 時点）" if ts else "")
+                                    + (f"。自分で追加したもの {user_n} 件" if user_n else "")
+                                    + "。そのまま使えます。")
         else:
-            self.data_label.setText("まだオービス情報がありません。インターネットにつながった状態で"
-                                    "下のボタンを押すと、日本国内の固定オービスの位置を取得します。")
+            self.data_label.setText("オービス情報がありません。「設定」画面の"
+                                    "「OpenStreetMap から取り直す」で取得できます。")
 
 
 # ====================================================================== 状態
@@ -465,12 +460,9 @@ class CamerasPage(QWidget):
         row.addWidget(button("インポート", None, self.import_file))
         row.addWidget(button("エクスポート", None, self.export_file))
         row.addStretch(1)
-        self.osm_btn = button("OSM から更新", None, self.update_osm)
-        row.addWidget(self.osm_btn)
         v.addLayout(row)
         v.addWidget(label("OSM 由来のデータ：© <a style='color:#9ad' href='https://www.openstreetmap.org/copyright'>"
                           "OpenStreetMap contributors</a>（ODbL）", "muted"))
-        self.thread = None
         self.refresh()
 
     def _selected(self):
@@ -549,9 +541,9 @@ class CamerasPage(QWidget):
 
     def open_map(self):
         cam = self._selected()
-        if cam:
-            webbrowser.open(f"https://www.openstreetmap.org/?mlat={cam['lat']}&mlon={cam['lon']}"
-                            f"#map=18/{cam['lat']}/{cam['lon']}")
+        self.ctl.open_page("地図")
+        if cam and self.ctl.window is not None:
+            self.ctl.window.map_page.focus(cam["id"])
 
     # -- インポート・エクスポート
     def _ask(self, title, text, choices):
@@ -637,37 +629,216 @@ class CamerasPage(QWidget):
                                    "「© OpenStreetMap contributors（ODbL）」の表記を残してください。"
                                    if any(c.get("source") == "osm" for c in cams) else ""))
 
-    # -- OSM
-    def update_osm(self):
-        if self.thread:
-            return
-        self.osm_btn.setEnabled(False)
-        self.ctl.osm_busy(True)
-        self.thread = QThread(self)
-        self.worker = OsmWorker()
-        self.worker.moveToThread(self.thread)
-        self.thread.started.connect(self.worker.run)
-        self.worker.progress.connect(self.info.setText)
-        self.worker.done.connect(self._osm_done)
-        self.thread.start()
 
-    def _osm_done(self, data, err):
-        self.thread.quit()
-        self.thread.wait()
-        self.thread = None
-        self.osm_btn.setEnabled(True)
-        self.ctl.osm_busy(False)
-        if data is None:
-            QMessageBox.warning(self, APP_NAME, "OpenStreetMap から取得できませんでした。\n"
-                                "インターネット接続を確認して、少し時間をおいて試してください。\n\n" + err)
-            self.refresh()
+
+# ====================================================================== 地図
+class MapPage(QWidget):
+    """オービスの位置と現在地を地図で表示。「編集」から追加・編集・移動・削除"""
+
+    def __init__(self, ctl):
+        super().__init__()
+        self.ctl = ctl
+        self._placed = False
+        v = QVBoxLayout(self)
+        v.setContentsMargins(20, 16, 20, 14)
+        v.setSpacing(10)
+        top = QHBoxLayout()
+        top.addWidget(label("地図", "h1", wrap=False))
+        self.info = label("", "muted")
+        top.addWidget(self.info, 1)
+        self.here_btn = button("◎ 現在地", None, self.go_here)
+        self.here_btn.setCheckable(True)
+        top.addWidget(self.here_btn)
+        top.addWidget(button("全体を表示", None, self.show_all))
+        self.edit_btn = button("✎ 編集", None, self.toggle_edit)
+        self.edit_btn.setCheckable(True)
+        top.addWidget(self.edit_btn)
+        v.addLayout(top)
+
+        self.map = MapWidget(lambda: self.ctl.store.cameras)
+        self.map.camera_tapped.connect(lambda *_: self.update_panel())
+        self.map.camera_moved.connect(self._dragged)
+        self.map.view_changed.connect(lambda: self.here_btn.setChecked(self.map.follow))
+        v.addWidget(self.map, 1)
+
+        # 下のパネル：選んだオービスの情報と、編集の操作
+        self.panel, pl = card()
+        self.sel_label = label("")
+        pl.addWidget(self.sel_label)
+        row = QHBoxLayout()
+        self.add_center_btn = button("＋ 十字の位置に追加", "primary", self.add_center)
+        self.add_here_btn = button("現在地に追加", None, self.add_here)
+        self.edit_cam_btn = button("編集", None, self.edit_selected)
+        self.move_btn = button("十字の位置へ移動", None, self.move_selected)
+        self.del_btn = button("削除", "danger", self.delete_selected)
+        for b in (self.add_center_btn, self.add_here_btn, self.edit_cam_btn, self.move_btn, self.del_btn):
+            row.addWidget(b)
+        row.addStretch(1)
+        pl.addLayout(row)
+        v.addWidget(self.panel)
+        self.refresh()
+
+    # -------------------------------------------------- 表示
+    def selected_cam(self):
+        cam = self.ctl.store.get(self.map.selected) if self.map.selected else None
+        if self.map.selected and not cam:
+            self.map.select(None)
+        return cam
+
+    @staticmethod
+    def cam_html(cam):
+        name = cam.get("name") or f"（名前なし）{cam['lat']:.5f}, {cam['lon']:.5f}"
+        parts = [KINDS.get(cam.get("kind"), ""), dir_text(cam),
+                 f"制限 {cam['limit']}km/h" if cam.get("limit") else "制限速度 不明",
+                 {"osm": "OpenStreetMap", "user": "自分で追加"}.get(cam.get("source"), "")
+                 + ("（編集済）" if cam.get("edited") else "")]
+        if not cam.get("enabled", True):
+            parts.append("<span style='color:#ffd23f'>警告オフ</span>")
+        memo = f"<br><span style='color:#9aa4ae'>{cam['memo']}</span>" if cam.get("memo") else ""
+        return f"<b>{name}</b>　<span style='color:#9aa4ae'>{'・'.join(p for p in parts if p)}</span>{memo}"
+
+    def update_panel(self):
+        cam = self.selected_cam()
+        edit = self.edit_btn.isChecked()
+        for b in (self.add_center_btn, self.add_here_btn):
+            b.setVisible(edit)
+        for b in (self.edit_cam_btn, self.move_btn, self.del_btn):
+            b.setVisible(edit and cam is not None)
+        if edit:
+            self.panel.setVisible(True)
+            if cam:
+                self.sel_label.setText(self.cam_html(cam) + "<br><span style='color:#9aa4ae'>"
+                                       "選んだオービスは、指でドラッグしても動かせます。</span>")
+            else:
+                self.sel_label.setText("<b>編集中</b>　<span style='color:#9aa4ae'>地図を動かして黄色い十字を"
+                                       "置きたい場所に合わせ、「十字の位置に追加」を押します。"
+                                       "オービスをタップすると、編集・移動・削除できます。</span>")
+        else:
+            self.panel.setVisible(cam is not None)
+            if cam:
+                self.sel_label.setText(self.cam_html(cam) + "<br><span style='color:#9aa4ae'>"
+                                       "「✎ 編集」を押すと、編集・移動・削除できます。</span>")
+
+    def refresh(self):
+        cams = self.ctl.store.cameras
+        off = sum(1 for c in cams if not c.get("enabled", True))
+        self.info.setText(f"全 {len(cams)} 件" + (f"（警告オフ {off} 件）" if off else "")
+                          + "　<span style='color:#e3262f'>●</span> OSM"
+                          + "　<span style='color:#ff9f1a'>●</span> 自分で追加・編集"
+                          + "　<span style='color:#2f8cff'>●</span> 現在地")
+        self.update_panel()
+        self.map.update()
+
+    def live(self):
+        gps = self.ctl.gps
+        if gps.has_fix():
+            fx = gps.last_fix
+            self.map.set_position((fx.lat, fx.lon, self.ctl.engine.heading))
+        else:
+            self.map.set_position(None)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.live()
+        if not self._placed:
+            self._placed = True
+            QTimer.singleShot(0, self._initial_view)
+
+    def _initial_view(self):
+        if self.ctl.gps.has_fix():
+            self.map.set_follow(True)
+        else:
+            self.show_all()
+
+    def focus(self, cam_id):
+        """一覧の「地図で見る」から：そのオービスを中心に表示して選ぶ"""
+        cam = self.ctl.store.get(cam_id)
+        if not cam:
             return
-        added, removed = self.ctl.store.merge_osm(data)
+        self._placed = True
+        self.map.set_follow(False)
+        self.map.set_view(cam["lat"], cam["lon"], max(self.map.zoom, 16.0))
+        self.map.select(cam_id)
+        self.update_panel()
+
+    # -------------------------------------------------- 操作
+    def go_here(self):
+        if not self.ctl.gps.has_fix():
+            self.here_btn.setChecked(False)
+            QMessageBox.information(self, APP_NAME, "現在地が取得できていません。\n"
+                                    "GPS 受信機をつなぐか、スマホの Motivnavi Link とつないでください。")
+            return
+        self.live()
+        self.map.set_follow(self.here_btn.isChecked())
+
+    def show_all(self):
+        self.map.set_follow(False)
+        self.map.fit([(c["lat"], c["lon"]) for c in self.ctl.store.cameras], max_zoom=14.0)
+
+    def toggle_edit(self):
+        on = self.edit_btn.isChecked()
+        self.edit_btn.setText("✔ 編集を終える" if on else "✎ 編集")
+        self.map.set_edit_mode(on)
+        self.update_panel()
+
+    def _changed(self, select=None):
+        if select is not None:
+            self.map.select(select)
+        self.ctl.cameras_changed()
+        self.refresh()
+
+    def _add(self, cam):
+        dlg = CameraDialog(self.ctl, cam, self)
+        if dlg.exec():
+            cam.update(dlg.values())
+            self.ctl.store.add(cam)
+            self._changed(select=cam["id"])
+
+    def add_center(self):
+        lat, lon = self.map.center_latlon()
+        self._add(store.new_camera(lat=round(lat, 7), lon=round(lon, 7)))
+
+    def add_here(self):
+        if not self.ctl.gps.has_fix():
+            QMessageBox.information(self, APP_NAME, "現在地が取得できていません。")
+            return
+        fx = self.ctl.gps.last_fix
+        cam = store.new_camera(lat=round(fx.lat, 7), lon=round(fx.lon, 7))
+        if self.ctl.engine.heading is not None:
+            cam["direction"] = float(round(self.ctl.engine.heading))
+        self._add(cam)
+
+    def edit_selected(self):
+        cam = self.selected_cam()
+        if not cam:
+            return
+        dlg = CameraDialog(self.ctl, cam, self)
+        if dlg.exec():
+            self.ctl.store.update(cam["id"], **dlg.values())
+            self._changed()
+
+    def move_selected(self):
+        cam = self.selected_cam()
+        if not cam:
+            return
+        lat, lon = self.map.center_latlon()
+        self.ctl.store.update(cam["id"], lat=round(lat, 7), lon=round(lon, 7))
         self._changed()
-        QMessageBox.information(self, APP_NAME, f"OpenStreetMap から {len(data['cameras'])} 件を取得しました。\n"
-                                f"新規 {added} 件・消えたもの {removed} 件"
-                                "（自分で追加・編集したものはそのまま残しています）")
 
+    def _dragged(self, cam_id, lat, lon):
+        self.ctl.store.update(cam_id, lat=lat, lon=lon)
+        self._changed()
+
+    def delete_selected(self):
+        cam = self.selected_cam()
+        if not cam:
+            return
+        name = cam.get("name") or "このオービス"
+        if QMessageBox.question(self, APP_NAME, f"「{name}」を削除しますか？") \
+                == QMessageBox.StandardButton.Yes:
+            self.ctl.store.delete(cam["id"])
+            self.map.select(None)
+            self._changed()
 
 
 # ====================================================================== スマホ連携（Bluetooth）
@@ -977,13 +1148,14 @@ class SettingsPage(QWidget):
         # スクロールの中でも指で確実に操作できるよう、スライダーではなく −／＋ ボタンにする
         row.addWidget(QLabel("音量"))
         self.vol_label = QLabel(f"{int(s['volume'])}%")
-        self.vol_label.setMinimumWidth(70)
+        self.vol_label.setMinimumWidth(90)
         self.vol_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.vol_label.setObjectName("h2")
 
         def step(d):
-            s["volume"] = max(0, min(100, int(s["volume"]) + d))
+            s["volume"] = max(0, min(store.MAX_VOLUME, int(s["volume"]) + d))
             self.vol_label.setText(f"{s['volume']}%")
+            self.refresh_volume_note()
         minus = button("－", None, lambda: step(-10))
         plus = button("＋", None, lambda: step(10))
         for b in (minus, plus):
@@ -991,9 +1163,30 @@ class SettingsPage(QWidget):
         row.addWidget(minus)
         row.addWidget(self.vol_label)
         row.addWidget(plus)
+        row.addWidget(button("既定（200%）", None, lambda: step(store.DEFAULT_SETTINGS["volume"] - int(s["volume"]))))
         row.addStretch(1)
         cl.addLayout(row)
+        self.vol_note = label("", "muted")
+        cl.addWidget(self.vol_note)
         v.addWidget(c)
+
+        c, cl = card()
+        cl.addWidget(label("オービス情報（OpenStreetMap）", "h2"))
+        self.osm_label = label("", "muted")
+        cl.addWidget(self.osm_label)
+        cl.addWidget(label("アプリには取得済みのオービス情報が入っているので、ふだんは取り直す必要はありません。"
+                           "取り直しても、自分で追加・編集・削除した内容はそのまま残ります"
+                           "（インターネット接続が必要で、1分ほどかかることがあります）。", "muted"))
+        row = QHBoxLayout()
+        self.osm_btn = button("OpenStreetMap から取り直す", None, self.update_osm)
+        row.addWidget(self.osm_btn)
+        row.addStretch(1)
+        cl.addLayout(row)
+        self.osm_progress = label("", "muted")
+        self.osm_progress.setVisible(False)
+        cl.addWidget(self.osm_progress)
+        v.addWidget(c)
+        self.thread = None
 
         c, cl = card()
         cl.addWidget(label("誤報を減らす", "h2"))
@@ -1024,6 +1217,58 @@ class SettingsPage(QWidget):
             self.sound_label.setText(f"いまの音：<b>{Path(p).name}</b>")
         else:
             self.sound_label.setText("いまの音：<b>既定の音</b>")
+        self.refresh_volume_note()
+        st = self.ctl.store
+        osm_n, user_n = st.counts()
+        ts = st.meta.get("osm_timestamp")
+        self.osm_label.setText(f"OpenStreetMap のデータ {osm_n} 件"
+                               + (f"（{ts[:10]} 時点）" if ts else "")
+                               + f"・自分で追加 {user_n} 件")
+
+    def refresh_volume_note(self):
+        vol = int(self.ctl.settings["volume"])
+        if vol <= 100:
+            self.vol_note.setText("0〜200% で設定できます。100% を超えると音を増幅して鳴らします。")
+        elif self.ctl.player.can_amplify():
+            self.vol_note.setText("100% を超える分は音を増幅して鳴らします。"
+                                  "音が割れて聞き取りにくいときは下げてください。")
+        else:
+            self.vol_note.setText("<span style='color:#ffd23f'>100% を超える音量で鳴らすには mpv が必要です"
+                                  "（sudo apt install mpv）。いまは 100% で鳴らします。</span>")
+
+    # -- OSM から取り直す
+    def update_osm(self):
+        if self.thread:
+            return
+        self.osm_btn.setEnabled(False)
+        self.ctl.osm_busy(True)
+        self.osm_progress.setText("取得しています…")
+        self.osm_progress.setVisible(True)
+        self.thread = QThread(self)
+        self.worker = OsmWorker()
+        self.worker.moveToThread(self.thread)
+        self.thread.started.connect(self.worker.run)
+        self.worker.progress.connect(self.osm_progress.setText)
+        self.worker.done.connect(self._osm_done)
+        self.thread.start()
+
+    def _osm_done(self, data, err):
+        self.thread.quit()
+        self.thread.wait()
+        self.thread = None
+        self.osm_btn.setEnabled(True)
+        self.ctl.osm_busy(False)
+        self.osm_progress.setVisible(False)
+        if data is None:
+            QMessageBox.warning(self, APP_NAME, "OpenStreetMap から取得できませんでした。\n"
+                                "インターネット接続を確認して、少し時間をおいて試してください。\n\n" + err)
+            return
+        added, removed = self.ctl.store.merge_osm(data)
+        self.ctl.cameras_changed()
+        self.refresh()
+        QMessageBox.information(self, APP_NAME, f"OpenStreetMap から {len(data['cameras'])} 件を取得しました。\n"
+                                f"新規 {added} 件・消えたもの {removed} 件"
+                                "（自分で追加・編集したものはそのまま残しています）")
 
     def pick_sound(self):
         start = str(Path.home() / "Music") if (Path.home() / "Music").is_dir() else str(Path.home())
@@ -1086,9 +1331,9 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.welcome = WelcomePage(ctl)
         self.welcome.finished.connect(self.finish_welcome)
-        self.welcome.download.connect(self.download_from_welcome)
         self.status = StatusPage(ctl)
         self.cameras = CamerasPage(ctl)
+        self.map_page = MapPage(ctl)
         self.settings_page = SettingsPage(ctl)
         self.link_page = LinkPage(ctl)
         self.about = AboutPage(ctl, self.show_welcome)
@@ -1097,7 +1342,8 @@ class MainWindow(QMainWindow):
         self.nav.setObjectName("nav")
         self.nav.setFixedWidth(200)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.pages = [("状態", self.status), ("オービス", self.cameras), ("スマホ連携", self.link_page),
+        self.pages = [("状態", self.status), ("オービス", self.cameras), ("地図", self.map_page),
+                      ("スマホ連携", self.link_page),
                       ("設定", self.settings_page), ("アプリ情報", self.about)]
         for title, page in self.pages:
             self.nav.addItem(QListWidgetItem(title))
@@ -1141,22 +1387,19 @@ class MainWindow(QMainWindow):
         self.nav.setCurrentRow(-1)
         self.nav.setCurrentRow(0)
 
-    def download_from_welcome(self):
-        self.welcome.dl_btn.setEnabled(False)
-        self.welcome.data_label.setText("取得しています…（1分ほどかかることがあります）")
-        self.cameras.update_osm()
-        self.cameras.worker.progress.connect(self.welcome.data_label.setText)
-        self.cameras.worker.done.connect(lambda *_: (self.welcome.dl_btn.setEnabled(True),
-                                                     self.welcome.refresh()))
-
     def refresh(self):
         self.status.refresh()
         self.cameras.refresh()
+        self.map_page.refresh()
         self.settings_page.refresh()
 
     def refresh_live(self):
-        if self.isVisible() and self.stack.currentWidget() is self.status:
+        if not self.isVisible():
+            return
+        if self.stack.currentWidget() is self.status:
             self.status.refresh()
+        elif self.stack.currentWidget() is self.map_page:
+            self.map_page.live()
 
     def closeEvent(self, e):
         # ウィンドウを閉じても見張りは続ける
