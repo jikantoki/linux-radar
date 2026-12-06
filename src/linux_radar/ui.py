@@ -3,14 +3,15 @@ import os
 import time
 from pathlib import Path
 
-from PyQt6.QtCore import QObject, QProcess, Qt, QThread, QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import (QAbstractTableModel, QModelIndex, QObject, QProcess, Qt, QThread, QTimer, QUrl,
+                          pyqtSignal)
 from PyQt6.QtGui import QDesktopServices, QIcon, QPixmap
 from PyQt6.QtWidgets import (QAbstractItemView, QButtonGroup, QScroller, QScrollerProperties, QCheckBox, QComboBox, QDialog,
                              QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
-                             QPushButton, QScrollArea, QSpinBox, QStackedWidget,
-                             QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                             QPushButton, QScrollArea, QSpinBox, QStackedWidget, QTableView,
+                             QVBoxLayout, QWidget)
 
 from . import bt, osm, store, transfer
 from .mapview import MapWidget
@@ -55,7 +56,7 @@ QCheckBox {{ spacing:12px; padding:6px 0; }}
 QCheckBox::indicator {{ width:30px; height:30px; border-radius:8px; border:2px solid #5b6670;
                background:#232a31; }}
 QCheckBox::indicator:checked {{ background:{ACCENT}; border-color:{ACCENT}; image:url({CHECK}); }}
-QTableWidget {{ background:#1a1f24; gridline-color:#2b333b; border:none; border-radius:10px;
+QTableView {{ background:#1a1f24; gridline-color:#2b333b; border:none; border-radius:10px;
                selection-background-color:#5a2226; }}
 QHeaderView::section {{ background:#232a31; color:#9aa4ae; border:none; padding:8px; }}
 QScrollArea {{ border:none; }}
@@ -423,6 +424,44 @@ def dir_text(cam):
     return "—"
 
 
+class CameraTableModel(QAbstractTableModel):
+    """オービス一覧の表のデータ。
+
+    QTableWidget でセルを1つずつ作ると、列幅の自動調整がセルを足すたびに全行を測り直すため、
+    250 件ほどでも Atom の端末では数十秒固まっていた。モデルなら表示する行だけを描くので軽い。"""
+    HEADERS = ["名前", "種類", "向き", "制限", "出典"]
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.ids = []
+        self.rows = []
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.rows)
+
+    def columnCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.HEADERS)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and index.isValid():
+            return self.rows[index.row()][index.column()]
+        return None
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            return self.HEADERS[section]
+        return None
+
+    def set_rows(self, ids, rows):
+        """中身が変わったときだけ入れ替える（変わっていなければ選択もスクロール位置もそのまま）"""
+        if ids == self.ids and rows == self.rows:
+            return False
+        self.beginResetModel()
+        self.ids, self.rows = ids, rows
+        self.endResetModel()
+        return True
+
+
 class CamerasPage(QWidget):
     def __init__(self, ctl):
         super().__init__()
@@ -434,23 +473,29 @@ class CamerasPage(QWidget):
         top.addWidget(label("オービス", "h1"), 1)
         self.search = QLineEdit()
         self.search.setPlaceholderText("名前・メモで検索")
-        self.search.textChanged.connect(self.refresh)
+        # 1文字ごとに作り直さず、入力が止まってから絞り込む
+        self._search_timer = QTimer(self, singleShot=True, interval=250, timeout=self.refresh)
+        self.search.textChanged.connect(lambda *_: self._search_timer.start())
         top.addWidget(self.search, 1)
         v.addLayout(top)
         self.info = label("", "muted")
         v.addWidget(self.info)
 
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["名前", "種類", "向き", "制限", "出典"])
-        self.table.verticalHeader().setVisible(False)
-        self.table.verticalHeader().setDefaultSectionSize(48)
+        self.model = CameraTableModel(self)
+        self.table = QTableView()
+        self.table.setModel(self.model)
+        vh = self.table.verticalHeader()
+        vh.setVisible(False)
+        vh.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)   # 行の高さは固定（測らない）
+        vh.setDefaultSectionSize(48)
+        self.table.setWordWrap(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         for i in range(1, 5):
-            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.ResizeToContents)
+            hh.setSectionResizeMode(i, QHeaderView.ResizeMode.Fixed)  # 幅は中身が変わったときに1回だけ計算
         self.table.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.table.doubleClicked.connect(self.edit)
         touch_scroll(self.table)
@@ -476,31 +521,44 @@ class CamerasPage(QWidget):
         self.refresh()
 
     def _selected(self):
-        r = self.table.currentRow()
-        if r < 0:
+        idx = self.table.currentIndex()
+        if not idx.isValid() or idx.row() >= len(self.model.ids):
             return None
-        it = self.table.item(r, 0)
-        return self.ctl.store.get(it.data(Qt.ItemDataRole.UserRole)) if it else None
+        return self.ctl.store.get(self.model.ids[idx.row()])
+
+    def _fit_columns(self):
+        """種類・向き・制限・出典の列幅を、表示する文字から1回だけ計算する"""
+        fm = self.table.fontMetrics()
+        hfm = self.table.horizontalHeader().fontMetrics()
+        for col in range(1, 5):
+            texts = {r[col] for r in self.model.rows}
+            w = max([hfm.horizontalAdvance(CameraTableModel.HEADERS[col])] +
+                    [fm.horizontalAdvance(t) for t in texts])
+            self.table.setColumnWidth(col, w + 36)
 
     def refresh(self):
         q = self.search.text().strip().lower()
         cams = [c for c in self.ctl.store.cameras
                 if not q or q in (c.get("name") or "").lower() or q in (c.get("memo") or "").lower()]
         cams.sort(key=lambda c: (c.get("source") != "user", c.get("name") or "~"))
-        self.table.setRowCount(len(cams))
-        for r, c in enumerate(cams):
+        ids, rows = [], []
+        for c in cams:
             name = c.get("name") or f"（名前なし）{c['lat']:.4f}, {c['lon']:.4f}"
             if not c.get("enabled", True):
                 name = "［オフ］" + name
-            vals = [name, KINDS.get(c.get("kind"), ""), dir_text(c),
-                    f"{c['limit']}" if c.get("limit") else "—",
-                    {"osm": "OSM", "user": "自分", "preset": "レー探"}.get(c.get("source"), "") +
-                    ("（編集済）" if c.get("edited") else "")]
-            for i, val in enumerate(vals):
-                it = QTableWidgetItem(val)
-                if i == 0:
-                    it.setData(Qt.ItemDataRole.UserRole, c["id"])
-                self.table.setItem(r, i, it)
+            ids.append(c["id"])
+            rows.append((name, KINDS.get(c.get("kind"), ""), dir_text(c),
+                         f"{c['limit']}" if c.get("limit") else "—",
+                         {"osm": "OSM", "user": "自分", "preset": "レー探"}.get(c.get("source"), "") +
+                         ("（編集済）" if c.get("edited") else "")))
+        selected = self._selected()
+        if self.model.set_rows(ids, rows):
+            self._fit_columns()
+            # 選んでいたものがまだあれば、選んだままにする
+            if selected and selected["id"] in ids:
+                r = ids.index(selected["id"])
+                self.table.selectRow(r)
+                self.table.scrollTo(self.model.index(r, 0))
         osm_n, user_n = self.ctl.store.counts()
         ts = self.ctl.store.meta.get("osm_timestamp")
         pre_n = self.ctl.store.preset_count()
@@ -1440,10 +1498,12 @@ class MainWindow(QMainWindow):
         self.nav.setCurrentRow(0)
 
     def refresh(self):
-        self.status.refresh()
-        self.cameras.refresh()
-        self.map_page.refresh()
-        self.settings_page.refresh()
+        """いま開いているページだけ作り直す（ほかのページは開いたときに作り直す）"""
+        page = self.stack.currentWidget()
+        if page is self.welcome:
+            self.welcome.refresh()
+        elif hasattr(page, "refresh"):
+            page.refresh()
 
     def refresh_live(self):
         if not self.isVisible():
