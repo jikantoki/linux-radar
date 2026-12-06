@@ -2,7 +2,7 @@
  "source": "レー探（エノキ電気）が独自に調べて追加したオービス情報",
  "note": "data/preset-cameras.csv から tools/presets.py で作るファイル。直接編集しないこと",
  "updated_at": "2026-12-06",
- "last_id": 49,
+ "last_id": 50,
  "cameras": [
   {
    "id": "preset-0001",
@@ -589,6 +589,18 @@
    "direction": null,
    "axis": null,
    "limit": 60,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0050",
+   "name": "環七　外回り　一之江駅付近",
+   "lat": 35.680175,
+   "lon": 139.8801609,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 50,
    "memo": "",
    "enabled": true
   }
