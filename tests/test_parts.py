@@ -85,6 +85,40 @@ s = store.CameraStore()
 assert s.get(p3) is not None and s.get(p3)["source"] == "preset" and s.get(p1) is None
 print("独自追加分 OK")
 
+# 同梱の独自追加分を後の版で直したら、編集していない端末には反映、同梱から外したら消す
+import json as _json  # noqa: E402
+real_assets = store.ASSET_DIR
+store.ASSET_DIR = Path(tempfile.mkdtemp())
+store.CAMERAS_FILE.unlink()
+
+
+def put_presets(*cams):
+    (store.ASSET_DIR / "preset-cameras.json").write_text(
+        _json.dumps({"cameras": list(cams)}, ensure_ascii=False), encoding="utf-8")
+
+
+A = {"id": "preset-0001", "name": "A", "lat": 35.0, "lon": 139.0, "limit": 60}
+B = {"id": "preset-0002", "name": "B", "lat": 35.1, "lon": 139.1}
+C = {"id": "preset-0003", "name": "C", "lat": 35.2, "lon": 139.2}
+put_presets(A, B, C)
+s = store.CameraStore()
+assert [c["name"] for c in s.cameras] == ["A", "B", "C"]
+s.update("preset-0002", memo="自分で編集")
+s.delete("preset-0003")
+put_presets({**A, "direction": 90.0}, {**B, "name": "B2"}, {**C, "name": "C2"},
+            {"id": "preset-0004", "name": "D", "lat": 35.3, "lon": 139.3})
+s = store.CameraStore()
+got = {c["id"]: c for c in s.cameras}
+assert got["preset-0001"]["direction"] == 90.0          # 編集していないものは同梱の内容に合わせる
+assert got["preset-0002"]["name"] == "B" and got["preset-0002"]["memo"] == "自分で編集"  # 自分の編集を保つ
+assert "preset-0003" not in got                          # 自分で消したものは復活しない
+assert got["preset-0004"]["name"] == "D"                 # 新しいものは足す
+put_presets({**B, "name": "B2"})
+s = store.CameraStore()
+assert sorted(c["id"] for c in s.cameras) == ["preset-0002"]  # 同梱から外れた未編集のものは消える
+print("独自追加分の更新 OK")
+store.ASSET_DIR = real_assets
+
 # --- JSON の保存とマージ（ここからは同梱データの影響を受けないよう空のデータで）
 store.CAMERAS_FILE.unlink()
 store.ASSET_DIR = Path(tempfile.mkdtemp())

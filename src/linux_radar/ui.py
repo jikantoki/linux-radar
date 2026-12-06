@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QObject, QProcess, Qt, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QIcon, QPixmap
-from PyQt6.QtWidgets import (QAbstractItemView, QScroller, QScrollerProperties, QCheckBox, QComboBox, QDialog,
+from PyQt6.QtWidgets import (QAbstractItemView, QButtonGroup, QScroller, QScrollerProperties, QCheckBox, QComboBox, QDialog,
                              QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                              QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                              QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QScroller, QScrollerProperties, 
 from . import bt, osm, store, transfer
 from .mapview import MapWidget
 from .overlay import fmt_distance
-from .store import KINDS, PASS_KEY, STAGES
+from .store import KINDS, PASS_KEY, RULE_KINDS, RULE_MODES, STAGES, is_rule_kind
 
 APP_NAME = "レー探"
 ACCENT = "#e3262f"
@@ -161,6 +161,8 @@ class WelcomePage(QWidget):
             "<li><b>オービス情報は最初から入っています</b>（OpenStreetMap のデータを同梱）。"
             "一覧や地図から自分で追加・編集・削除もできます（この端末内の JSON に保存）。</li>"
             "<li><b>警告音は好きな mp3 に変更</b>でき、距離ごとにオン・オフできます。</li>"
+            "<li><b>信号無視・一時停止などの取締り</b>も 200m 手前でお知らせ。"
+            "種類ごとに 警報／表示のみ／オフ を選べます。</li>"
             "</ul>"))
         v.addWidget(c)
 
@@ -309,8 +311,10 @@ class StatusPage(QWidget):
         on = [t for k, _, t in STAGES if ctl.settings.alert_on(k)]
         if ctl.settings.alert_on(PASS_KEY):
             on.append("通過時")
+        rules = [f"{KINDS[k].removesuffix('取締')}（{RULE_MODES[ctl.settings.rule_mode(k)]}）" for k in RULE_KINDS]
         self.watch.setText(f"登録 {n} 件を見張っています（ウィンドウを閉じても裏で動き続けます）<br>"
-                           f"警告：{'・'.join(on) if on else 'すべてオフ'}")
+                           f"速度の取締り：{'・'.join(on) if on else 'すべてオフ'}<br>"
+                           f"速度に関係ない取締り（{int(ctl.settings['rule_distance'])}m 手前）：{'・'.join(rules)}")
 
 
 # ====================================================================== オービス編集
@@ -693,8 +697,9 @@ class MapPage(QWidget):
     @staticmethod
     def cam_html(cam):
         name = cam.get("name") or f"（名前なし）{cam['lat']:.5f}, {cam['lon']:.5f}"
+        rule = is_rule_kind(cam.get("kind"))
         parts = [KINDS.get(cam.get("kind"), ""), dir_text(cam),
-                 f"制限 {cam['limit']}km/h" if cam.get("limit") else "制限速度 不明",
+                 "" if rule else (f"制限 {cam['limit']}km/h" if cam.get("limit") else "制限速度 不明"),
                  {"osm": "OpenStreetMap", "user": "自分で追加", "preset": "レー探の独自追加"}.get(cam.get("source"), "")
                  + ("（編集済）" if cam.get("edited") else "")]
         if not cam.get("enabled", True):
@@ -728,10 +733,11 @@ class MapPage(QWidget):
         cams = self.ctl.store.cameras
         off = sum(1 for c in cams if not c.get("enabled", True))
         self.info.setText(f"全 {len(cams)} 件" + (f"（警告オフ {off} 件）" if off else "")
-                          + "　<span style='color:#e3262f'>●</span> OSM"
-                          + "　<span style='color:#c77dff'>●</span> レー探の独自追加"
-                          + "　<span style='color:#ff9f1a'>●</span> 自分で追加・編集"
-                          + "　<span style='color:#2f8cff'>●</span> 現在地")
+                          + "　<span style='color:#e3262f'>●</span>OSM"
+                          + "　<span style='color:#c77dff'>●</span>独自追加"
+                          + "　<span style='color:#ff9f1a'>●</span>自分"
+                          + "　<span style='color:#2f8cff'>●</span>現在地"
+                          + "　■ 速度以外")
         self.update_panel()
         self.map.update()
 
@@ -1125,7 +1131,7 @@ class SettingsPage(QWidget):
         v.addWidget(label("設定", "h1"))
 
         c, cl = card()
-        cl.addWidget(label("警告するタイミング", "h2"))
+        cl.addWidget(label("速度の取締り（オービスなど）", "h2"))
         cl.addWidget(label(f"オービスの {s['start_distance'] / 1000:.1f}km 手前から判定を始めます。"
                            "オフにした距離では、音も画面も出しません。", "muted"))
         for key, _, text in STAGES + [(PASS_KEY, 0, "通過したとき")]:
@@ -1133,6 +1139,31 @@ class SettingsPage(QWidget):
             cb.setChecked(s.alert_on(key))
             cb.toggled.connect(lambda on, k=key: (s.set_alert(k, on), ctl.refresh_window()))
             cl.addWidget(cb)
+        v.addWidget(c)
+
+        c, cl = card()
+        cl.addWidget(label("速度に関係ない取締り", "h2"))
+        cl.addWidget(label(f"信号無視・一時停止などの取締りは、{int(s['rule_distance'])}m 手前で1回だけ知らせます。"
+                           "種類ごとに「警報」（音と画面）・「表示のみ」（画面だけ）・「オフ」を選べます。", "muted"))
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(8)
+        self.rule_groups = []
+        for row, kind in enumerate(RULE_KINDS):
+            grid.addWidget(QLabel(KINDS[kind]), row, 0)
+            group = QButtonGroup(self)
+            group.setExclusive(True)
+            for col, (mode, text) in enumerate(RULE_MODES.items(), start=1):
+                b = QPushButton(text)
+                b.setCheckable(True)
+                b.setChecked(s.rule_mode(kind) == mode)
+                b.clicked.connect(lambda _=False, k=kind, m=mode: (s.set_rule_mode(k, m), ctl.refresh_window()))
+                group.addButton(b)
+                grid.addWidget(b, row, col)
+            grid.addWidget(button("▶", None, lambda _=False, k=kind: ctl.player.play_alert("rule-" + k)), row, 4)
+            self.rule_groups.append(group)
+        grid.setColumnStretch(5, 1)
+        cl.addLayout(grid)
         v.addWidget(c)
 
         c, cl = card()

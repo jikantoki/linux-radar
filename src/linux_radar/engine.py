@@ -3,13 +3,15 @@
 ・start_distance（既定 1.5km）以内に入ったら判定を開始
 ・前方にあり（進行方向 ±40°）、近づいていて、向きが合うものだけを対象にする
 ・1km / 500m / 200m を初めて下回ったときと、通過したときにイベントを出す
+・速度に関係ない取締り（信号無視・一時停止など）は 200m 手前で1回だけ知らせ、
+  種類ごとの設定で 警報（音と画面）／表示のみ／オフ を切り替える
 """
 import time
 from collections import deque
 from dataclasses import dataclass, field
 
 from .geo import angle_diff, axis_diff, bbox_deg, bearing_deg, distance_m
-from .store import PASS_KEY, STAGES
+from .store import PASS_KEY, STAGES, is_rule_kind
 
 MIN_HEADING_SPEED = 2.8   # m/s（約10km/h）。これより遅いと GPS の進行方向は当てにならない
 FRONT_TOLERANCE = 40      # 前方とみなす角度（遠いとき）
@@ -34,7 +36,12 @@ class Event:
     camera: dict
     distance: float
     key: str = ""          # "1000" / "500" / "200" / "pass"
-    sound: bool = True     # 設定でオフの段階なら False（画面だけ更新）
+    sound: bool = True     # 音を鳴らすか
+    display: bool = None   # 警告を画面に出すか（None なら sound と同じ）
+
+    def __post_init__(self):
+        if self.display is None:
+            self.display = self.sound
 
 
 class _Track:
@@ -102,9 +109,21 @@ class Engine:
             return axis_diff(self.heading, float(cam["axis"])) <= AXIS_TOLERANCE
         return True
 
+    # ---------------------------------------------------------------- 速度に関係ない取締り
+    def rule_mode(self, cam):
+        """None（速度の取締り）か "alert" / "display" / "off" """
+        if not is_rule_kind(cam.get("kind")):
+            return None
+        return (self.settings["rule_modes"] or {}).get(cam["kind"], "alert")
+
+    def _rule_distance(self):
+        return float(self.settings["rule_distance"])
+
     def _candidates(self, fix, radius):
         dlat, dlon = bbox_deg(fix.lat, radius)
         for cam in self.cameras:
+            if self.rule_mode(cam) == "off":
+                continue
             if abs(cam["lat"] - fix.lat) <= dlat and abs(cam["lon"] - fix.lon) <= dlon:
                 d = distance_m(fix.lat, fix.lon, cam["lat"], cam["lon"])
                 if d <= radius:
@@ -120,8 +139,11 @@ class Engine:
             cid = cam["id"]
             seen.add(cid)
             tr = self.tracks.get(cid)
+            mode = self.rule_mode(cam)
             if tr is None:
-                if d <= start and self.heading is not None and self._front_ok(fix, cam, d) \
+                # 速度に関係ない取締りは、知らせる距離の倍の手前から見始める（近づいているかを確かめるため）
+                begin = start if mode is None else min(start, self._rule_distance() * 2)
+                if d <= begin and self.heading is not None and self._front_ok(fix, cam, d) \
                         and self._direction_ok(cam):
                     self.tracks[cid] = _Track(d)
                 continue
@@ -138,7 +160,10 @@ class Engine:
                     (tr.min_d <= 80 and d > tr.min_d + 15) or
                     (behind and tr.min_d <= 150 and d > tr.min_d + 10)):
                 tr.passed = True
-                events.append(Event("pass", cam, d, PASS_KEY, self.settings.alert_on(PASS_KEY)))
+                if mode is None:
+                    events.append(Event("pass", cam, d, PASS_KEY, self.settings.alert_on(PASS_KEY)))
+                elif active:
+                    events.append(Event("pass", cam, d, PASS_KEY, False))  # 表示を消すだけ
                 continue
 
             dists = tr.dists
@@ -153,7 +178,13 @@ class Engine:
                     events.append(Event("end", cam, d))
                 continue
 
-            if approaching and front and self._direction_ok(cam):
+            if approaching and front and self._direction_ok(cam) and mode is not None:
+                if d <= self._rule_distance() and not tr.fired:
+                    tr.fired.add("rule")
+                    events.append(Event("stage", cam, d, "rule-" + cam["kind"],
+                                        sound=(mode == "alert"), display=True))
+                    continue
+            elif approaching and front and self._direction_ok(cam):
                 crossed = [(k, th) for k, th, _ in STAGES if d <= th and k not in tr.fired]
                 if crossed:
                     key = crossed[-1][0]          # 一度に複数越えたら一番近い段階だけ鳴らす
@@ -175,6 +206,8 @@ class Engine:
         """状態画面用：前方で一番近いオービス"""
         best = None
         for cam, d in self._candidates(fix, radius):
+            if self.rule_mode(cam) is not None and d > self._rule_distance():
+                continue  # 速度に関係ない取締りは、知らせる距離に入ってから
             if self.heading is not None and self.settings["front_filter"] and \
                     not self._front_ok(fix, cam, d):
                 continue

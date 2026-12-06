@@ -13,9 +13,11 @@ from collections import OrderedDict
 from pathlib import Path
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QEventPoint, QFont, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PyQt6.QtGui import QColor, QEventPoint, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkDiskCache, QNetworkReply, QNetworkRequest
 from PyQt6.QtWidgets import QPushButton, QWidget
+
+from .store import ASSET_DIR, is_rule_kind
 
 TILE = 256
 TILE_URL = os.environ.get("LINUX_RADAR_TILE_URL") or "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -33,6 +35,20 @@ OWN = "#ff9f1a"          # 自分で追加・編集したもの
 PRESET = "#c77dff"       # レー探が独自に追加して同梱しているもの
 OFF = "#7b848c"          # 警告オフのもの
 ME = "#2f8cff"
+# 速度に関係ない取締りは四角いマーカーにして、中に種類の1文字を出す
+RULE_CHAR = {"signal": "信", "pedestrian": "歩", "stop": "停", "restriction": "禁"}
+# 絵で表す種類（信号機・横断歩道・止まれ）。data/ui/kind-<種類>.svg
+_ICONS = {}
+
+
+def kind_icon(kind, size):
+    """種類の絵（無ければ None）。大きさごとに作って使い回す"""
+    key = (kind, size)
+    if key not in _ICONS:
+        f = ASSET_DIR / "ui" / f"kind-{kind}.svg"
+        pm = QIcon(str(f)).pixmap(size, size) if f.is_file() else None
+        _ICONS[key] = pm if pm is not None and not pm.isNull() else None
+    return _ICONS[key]
 
 
 def world_px(lat, lon, z):
@@ -345,8 +361,26 @@ class MapWidget(QWidget):
             p.drawEllipse(pt, r + 9, r + 9)
         p.setPen(QPen(QColor("#ffffff"), 3 if selected else 2))
         p.setBrush(color)
-        p.drawEllipse(pt, r, r)
-        if big and c.get("limit"):
+        rule = is_rule_kind(c.get("kind"))
+        size = int(round(r * 2.3))
+        icon = kind_icon(c.get("kind"), size) if rule and r >= 10 else None
+        if icon is not None:
+            # 絵の下に出典の色（OSM 赤・独自追加 紫など）の縁を付ける
+            p.drawRoundedRect(QRectF(pt.x() - size / 2 - 3, pt.y() - size / 2 - 3, size + 6, size + 6), 8, 8)
+            p.drawPixmap(int(pt.x() - size / 2), int(pt.y() - size / 2), icon)
+            if not c.get("enabled", True):
+                p.fillRect(QRectF(pt.x() - size / 2, pt.y() - size / 2, size, size), QColor(30, 30, 30, 140))
+        elif rule:
+            p.drawRoundedRect(QRectF(pt.x() - r, pt.y() - r, 2 * r, 2 * r), r * 0.3, r * 0.3)
+        else:
+            p.drawEllipse(pt, r, r)
+        if icon is not None:
+            pass
+        elif rule and big:
+            p.setPen(QColor("#ffffff"))
+            p.drawText(QRectF(pt.x() - r, pt.y() - r, 2 * r, 2 * r), Qt.AlignmentFlag.AlignCenter,
+                       RULE_CHAR.get(c["kind"], ""))
+        elif big and c.get("limit"):
             p.setPen(QColor("#ffffff"))
             p.drawText(QRectF(pt.x() - r, pt.y() - r, 2 * r, 2 * r), Qt.AlignmentFlag.AlignCenter, str(c["limit"]))
         elif r >= 10:

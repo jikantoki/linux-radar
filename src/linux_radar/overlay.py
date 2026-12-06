@@ -21,6 +21,7 @@ STAGE_STYLE = {
     "500": ("#ff6d1f", "#1d0b00"),
     "200": ("#e3262f", "#ffffff"),
     PASS_KEY: ("#1f8f5f", "#ffffff"),
+    "rule": ("#2457c5", "#ffffff"),   # 速度に関係ない取締り（信号無視・一時停止など）
 }
 STAGE_TEXT = {k: t for k, _, t in STAGES}
 STAGE_TEXT[PASS_KEY] = "通過しました"
@@ -94,6 +95,8 @@ class AlertOverlay(QWidget):
 
     # ---------------------------------------------------------------- 表示
     def _style(self, key):
+        if key.startswith("rule-"):
+            key = "rule"
         bg, fg = STAGE_STYLE.get(key, STAGE_STYLE["1000"])
         self.setStyleSheet(f"""
             #card {{ background:{bg}; border-radius:22px; border:3px solid rgba(255,255,255,.55); }}
@@ -120,8 +123,11 @@ class AlertOverlay(QWidget):
         self._style(key)
         kind = KINDS.get(camera.get("kind"), "オービス")
         label = "オービス" if camera.get("kind") == "fixed" else kind
-        self.title.setText(f"{label} {STAGE_TEXT.get(key, '')}" if key != PASS_KEY
-                           else f"{label}を通過しました")
+        if key.startswith("rule-"):
+            self.title.setText(f"{label}に注意")
+        else:
+            self.title.setText(f"{label} {STAGE_TEXT.get(key, '')}" if key != PASS_KEY
+                               else f"{label}を通過しました")
         self.name.setText(camera.get("name") or "")
         self.name.setVisible(bool(camera.get("name")))
         lim = camera.get("limit")

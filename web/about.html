@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>説明 — レー探 取締スポット一覧</title>
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="assets/app.css">
+  <style>
+    .mk-demo { position: relative; display: inline-block; width: 46px; height: 46px; }
+    .mk-demo .mk, .mk-demo .mk-img, .mk-demo .mk-arrow { left: 23px; top: 23px; }
+    .kinds td:first-child { white-space: nowrap; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./">
+      <img src="assets/icon.png" alt="" width="34" height="34">
+      <span>レー探 <small>取締スポット一覧</small></span>
+    </a>
+    <nav class="nav">
+      <a href="./">地図と一覧</a>
+      <a href="about.html" aria-current="page">説明</a>
+      <button type="button" class="linklike" data-open-maker>製作者情報</button>
+    </nav>
+  </header>
+
+  <main class="doc">
+    <h1>このページについて</h1>
+    <p class="muted">オービス（自動速度取締機）と、信号無視・一時停止などの取締りが行われやすい場所を、地図と一覧で確かめられるページです。
+      カーナビ用 OS「Motivnavi OS」のオービス警報アプリ <b>レー探</b> が使っているデータを、そのまま表示しています。</p>
+
+    <div class="stats" id="stats">
+      <div class="stat"><span class="muted">登録の合計</span><b id="st-total">…</b></div>
+      <div class="stat"><span class="muted">速度の取締り</span><b id="st-speed">…</b></div>
+      <div class="stat"><span class="muted">速度に関係ない取締り</span><b id="st-rule">…</b></div>
+      <div class="stat"><span class="muted">OpenStreetMap のデータ時点</span><b id="st-date">…</b></div>
+    </div>
+
+    <h2>使い方</h2>
+    <ol>
+      <li><a href="./">地図と一覧</a>を開くと、日本全体の取締スポットが表示されます。地図はドラッグで移動、ホイールや2本指で拡大・縮小できます。</li>
+      <li>左の一覧（スマホでは下の「一覧」ボタン）から場所を選ぶと、地図がその場所へ移動して詳しい情報が出ます。</li>
+      <li>上の検索欄で名前（「環七」「湾岸」など）を絞り込めます。種類や出典のボタンを押すと、その種類を表示・非表示にできます。</li>
+      <li>地図左上の「◎」で現在地を表示します（ブラウザーの位置情報の許可が必要です）。</li>
+      <li>詳しい情報の「この場所のリンク」をコピーすると、その場所を開いた状態のページを人に送れます。</li>
+    </ol>
+
+    <h2>マーカーの見かた</h2>
+    <div class="card legend">
+      <span class="mk-demo"><span class="mk-wrap"><span class="mk-arrow" style="transform:rotate(45deg)"></span><span class="mk">60</span></span></span>
+      <span><b>丸</b>：速度の取締り。中の数字は制限速度、矢印は取り締まる車の進む向きです（矢印が無いものは向きが分かっていません）。</span>
+      <span class="mk-demo"><span class="mk-wrap"><span class="mk-img"><img src="data/ui/kind-signal.svg" alt="" width="34" height="34"></span></span></span>
+      <span><b>信号機</b>：信号無視の取締り</span>
+      <span class="mk-demo"><span class="mk-wrap"><span class="mk-img"><img src="data/ui/kind-pedestrian.svg" alt="" width="34" height="34"></span></span></span>
+      <span><b>横断歩道</b>：歩行者妨害（横断歩行者妨害）の取締り</span>
+      <span class="mk-demo"><span class="mk-wrap"><span class="mk-img"><img src="data/ui/kind-stop.svg" alt="" width="34" height="34"></span></span></span>
+      <span><b>止まれ</b>：一時停止の取締り</span>
+      <span class="mk-demo"><span class="mk-wrap"><span class="mk rule">禁</span></span></span>
+      <span><b>四角に「禁」</b>：通行禁止（二輪車の通行禁止など）の取締り</span>
+      <span class="mk-demo"><span class="mk-wrap"><span class="mk">60</span></span></span>
+      <span><b>赤い縁</b>：OpenStreetMap から取得したデータ</span>
+      <span class="mk-demo"><span class="mk-wrap"><span class="mk preset">60</span></span></span>
+      <span><b>紫の縁</b>：エノキ電気が独自に調べて追加したデータ</span>
+    </div>
+    <p class="muted">地図を広く表示しているときは、マーカーが小さな点になります。拡大すると詳しい表示に切り替わります。</p>
+
+    <h2>取締りの種類</h2>
+    <table class="kinds">
+      <thead><tr><th>種類</th><th>内容</th><th>アプリ「レー探」での知らせ方</th></tr></thead>
+      <tbody>
+        <tr><td>固定オービス</td><td>道路に設置された自動速度取締機</td><td rowspan="4">1km・500m・200m 手前と通過時に、音と画面で警告</td></tr>
+        <tr><td>追尾式取締</td><td>パトカー・白バイが後ろについて速度を測る取締りが多い場所</td></tr>
+        <tr><td>光電管速度取締</td><td>光電管などで速度を測る取締り（いわゆるネズミ捕り）が多い場所</td></tr>
+        <tr><td>速度取締スポット</td><td>そのほかの速度の取締りが行われやすい場所</td></tr>
+        <tr><td>信号無視取締</td><td>信号無視の取締りが多い交差点</td><td rowspan="4">200m 手前で1回だけ知らせる。種類ごとに「警報／表示のみ／オフ」を選べます</td></tr>
+        <tr><td>歩行者妨害取締</td><td>横断歩道の歩行者を妨げる違反の取締りが多い場所</td></tr>
+        <tr><td>一時停止取締</td><td>一時停止の違反の取締りが多い場所</td></tr>
+        <tr><td>通行禁止取締</td><td>通行禁止・通行区分の違反の取締りが多い場所</td></tr>
+      </tbody>
+    </table>
+
+    <h2>アプリ「レー探」について</h2>
+    <p>レー探（Linux Radar）は、中古の 2 in 1 タブレットをカーナビにする <b>Motivnavi OS</b> 用のオービス・取締り警報アプリです。
+      アプリを開いていなくても裏で見張り、取締スポットに近づくと音と画面でお知らせします。GPS は USB の受信機か、
+      Android スマホのアプリ「Motivnavi Link」から Bluetooth で受け取ります。
+      ソースコードは <a href="https://github.com/jikantoki/linux-radar" target="_blank" rel="noopener">GitHub</a> で公開しています。</p>
+
+    <h2>データについて</h2>
+    <ul>
+      <li>オービスの位置の一部は <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+        の <code>highway=speed_camera</code> から取得しています（© OpenStreetMap contributors、Open Database License 1.0）。</li>
+      <li>そのほかの取締スポットは、エノキ電気が独自に調べて追加したものです。</li>
+      <li>地図の画像：© OpenStreetMap contributors</li>
+    </ul>
+
+    <div class="card warn">
+      <b>ご注意</b><br>
+      登録されていないオービスや、撤去済みのものが含まれることがあります。移動式の取締りや、その日だけの取締りは含まれません。
+      このページとアプリの警告はあくまで補助です。制限速度と交通ルールを守って、安全運転してください。
+    </div>
+
+    <p><button type="button" class="btn" data-open-maker>製作者情報を見る</button></p>
+  </main>
+
+  <script src="assets/common.js"></script>
+  <script>
+    // 件数とデータの時点
+    (async () => {
+      const get = (u) => fetch(u, { cache: "no-cache" }).then((r) => r.ok ? r.json() : { cameras: [] }).catch(() => ({ cameras: [] }));
+      const [osm, preset] = await Promise.all([get("data/osm-cameras.json"), get("data/preset-cameras.json")]);
+      const all = [...(osm.cameras || []), ...(preset.cameras || [])];
+      const rule = ["signal", "pedestrian", "stop", "restriction"];
+      const n = (x) => x.toLocaleString("ja-JP") + " 件";
+      document.getElementById("st-total").textContent = n(all.length);
+      document.getElementById("st-rule").textContent = n(all.filter((c) => rule.includes(c.kind)).length);
+      document.getElementById("st-speed").textContent = n(all.filter((c) => !rule.includes(c.kind)).length);
+      document.getElementById("st-date").textContent = osm.osm_timestamp ? osm.osm_timestamp.slice(0, 10) : "—";
+    })();
+  </script>
+</body>
+</html>

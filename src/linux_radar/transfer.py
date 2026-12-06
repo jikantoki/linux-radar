@@ -13,7 +13,7 @@ import uuid
 from pathlib import Path
 
 from .geo import distance_m
-from .store import KINDS, new_camera
+from .store import KINDS, kind_from_text, new_camera
 
 CSV_FIELDS = ["name", "lat", "lon", "kind", "direction", "limit", "memo", "enabled", "source", "osm_id", "edited"]
 
@@ -31,10 +31,6 @@ ALIASES = {
     "osm_id": ["osm_id", "osmid"],
     "edited": ["edited", "編集済み"],
 }
-KIND_FROM_TEXT = {**{v: k for k, v in KINDS.items()}, **{k: k for k in KINDS},
-                  "オービス": "fixed", "固定": "fixed", "取締り": "spot", "取締": "spot",
-                  "ネズミ捕り": "spot"}
-
 ATTRIBUTION = ("source が osm のデータは © OpenStreetMap contributors "
                "（ODbL 1.0, https://www.openstreetmap.org/copyright）")
 DUP_DISTANCE = 30  # m。これより近く、向きも同じなら同じオービスとみなす
@@ -174,7 +170,7 @@ def _normalize(d):
     lat, lon = _num(d.get("lat")), _num(d.get("lon") if d.get("lon") is not None else d.get("lng"))
     if lat is None or lon is None or not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return None
-    kind = KIND_FROM_TEXT.get(str(d.get("kind") or "").strip(), "fixed")
+    kind = kind_from_text(str(d.get("kind") or "")) or "fixed"
     direction = _num(d.get("direction"))
     limit = _num(d.get("limit"))
     en = _flag(d.get("enabled", True), True)

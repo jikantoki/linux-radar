@@ -84,4 +84,39 @@ print("    （sound=False のイベントは画面・音とも出さない）")
 ev = drive([cam], base, 0, 50, 200, jitter=5)
 show("GPS が ±5m ふらつく", ev)
 assert [e[2] for e in ev] == ["1000", "500", "200", "pass"], ev
+# 速度に関係ない取締り：200m 手前で1回だけ。警報 / 表示のみ / オフ
+def drive_ev(cams, sett=None):
+    eng = Engine(sett or settings())
+    eng.set_cameras(cams)
+    lat, lon = base
+    v = 40 / 3.6
+    out = []
+    for i in range(240):
+        lat += v / 110540
+        for ev in eng.update(Fix(lat, lon, v, 0.0, t=float(i))):
+            if ev.kind != "update":
+                out.append((ev.kind, ev.key, round(ev.distance), ev.sound, ev.display))
+    return out
+
+
+sig = new_camera(name="交差点", lat=north_2k[0], lon=north_2k[1], kind="signal")
+ev = drive_ev([sig])
+show("信号無視取締（既定＝警報）を 40km/h で通過", ev)
+assert [(e[0], e[1], e[3], e[4]) for e in ev] == [("stage", "rule-signal", True, True),
+                                                   ("pass", "pass", False, False)], ev
+assert 170 <= ev[0][2] <= 200, ev
+ev = drive_ev([sig], settings(rule_modes={"signal": "display"}))
+show("表示のみ", ev)
+assert [(e[0], e[3], e[4]) for e in ev] == [("stage", False, True), ("pass", False, False)], ev
+ev = drive_ev([sig], settings(rule_modes={"signal": "off"}))
+show("オフ", ev)
+assert ev == [], ev
+stop = new_camera(name="一時停止", lat=north_2k[0], lon=north_2k[1], kind="stop")
+ev = drive_ev([stop], settings(rule_modes={"signal": "off"}))
+assert [e[1] for e in ev] == ["rule-stop", "pass"], ev  # 種類ごとに別の設定
+trk = new_camera(name="追尾式", lat=north_2k[0], lon=north_2k[1], kind="tracking")
+ev = drive_ev([trk])
+assert [e[1] for e in ev] == ["1000", "500", "200", "pass"], ev  # 追尾式は速度の取締り
+print("速度に関係ない取締り OK")
+
 print("OK: すべてのシナリオが想定どおり")

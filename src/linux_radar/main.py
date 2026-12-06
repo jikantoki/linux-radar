@@ -108,9 +108,10 @@ def main():
                 speed_kmh = None if self.engine.speed is None else self.engine.speed * 3.6
                 cid = ev.camera["id"]
                 if ev.kind in ("stage", PASS_KEY):
-                    if ev.sound:
+                    if ev.display:
                         self.overlay.show_alert(ev.key, ev.camera, ev.distance, speed_kmh)
-                        self.player.play_alert(ev.key)
+                        if ev.sound:
+                            self.player.play_alert(ev.key)
                     elif ev.kind == PASS_KEY:
                         self.overlay.end_if(cid)
                     else:

@@ -1,0 +1,15 @@
+# 取締スポット一覧の Web ページ（Leaflet）
+#   docker compose up -d   →  http://localhost:16060/
+# 表示するデータは data/osm-cameras.json と data/preset-cameras.json をそのまま読む
+# （CSV を直したら python3 tools/presets.py で JSON を作り直せば、再読み込みで反映される）
+services:
+  web:
+    image: nginx:1.27-alpine
+    container_name: linux-radar-web
+    ports:
+      - "16060:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./data:/srv/linux-radar-data:ro
+      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    restart: unless-stopped

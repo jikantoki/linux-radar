@@ -39,7 +39,9 @@ install -m 644 "$ROOT"/data/sounds/*.mp3 "$SHARE/sounds/"
 install -m 644 "$ROOT"/data/voice/*.mp3 "$SHARE/voice/"
 install -m 644 "$ROOT"/data/ui/* "$SHARE/ui/"
 install -m 644 "$ROOT/data/osm-cameras.json" "$SHARE/"
-install -m 644 "$ROOT/data/preset-cameras.json" "$SHARE/"
+# 独自に調べたオービス情報は data/preset-cameras.csv から作る（CSV に間違いがあればここで止まる）
+python3 "$ROOT/tools/presets.py" --out "$SHARE/preset-cameras.json"
+chmod 644 "$SHARE/preset-cameras.json"
 
 # デスクトップ統合・自動起動
 install -m 644 "$ROOT/packaging/linux-radar.desktop" \

@@ -26,7 +26,56 @@ PASS_KEY = "pass"
 MAX_VOLUME = 200  # 100% を超えると音を増幅して鳴らす
 SETTINGS_VERSION = 2
 
-KINDS = {"fixed": "固定オービス", "spot": "取締りスポット", "other": "その他"}
+KINDS = {
+    # 速度の取締り（1km・500m・200m・通過時に警告）
+    "fixed": "固定オービス",
+    "tracking": "追尾式取締",
+    "photo": "光電管速度取締",
+    "spot": "速度取締スポット",
+    # 速度に関係ない取締り（200m 手前から。種類ごとに 警報／表示のみ／オフ）
+    "signal": "信号無視取締",
+    "pedestrian": "歩行者妨害取締",
+    "stop": "一時停止取締",
+    "restriction": "通行禁止取締",
+    "other": "その他",
+}
+RULE_KINDS = ["signal", "pedestrian", "stop", "restriction"]
+RULE_MODES = {"alert": "警報", "display": "表示のみ", "off": "オフ"}
+
+# 種類の書き方の揺れ（CSV・インポート用）。完全一致 → キーワードの順に調べる
+KIND_ALIASES = {"取締りスポット": "spot", "取締スポット": "spot", "オービス": "fixed", "固定": "fixed"}
+KIND_KEYWORDS = [
+    ("信号", "signal"), ("歩行者", "pedestrian"), ("横断", "pedestrian"),
+    ("一時停止", "stop"), ("一時不停止", "stop"), ("一旦停止", "stop"),
+    ("通行禁止", "restriction"), ("通行止", "restriction"), ("進入禁止", "restriction"),
+    ("通行区分", "restriction"), ("通行帯", "restriction"),
+    ("追尾", "tracking"), ("覆面", "tracking"), ("パトカー", "tracking"), ("白バイ", "tracking"),
+    ("光電管", "photo"), ("ネズミ", "photo"), ("レーダー", "photo"), ("移動式", "spot"),
+    ("オービス", "fixed"), ("速度", "spot"), ("取締", "spot"), ("スポット", "spot"), ("その他", "other"),
+]
+
+
+def kind_from_text(text):
+    """「信号無視取締重点スポット」のような書き方から種類（キー）を求める。分からなければ None"""
+    t = (text or "").strip()
+    if not t:
+        return None
+    if t in KINDS:
+        return t
+    for k, label in KINDS.items():
+        if t == label:
+            return k
+    if t in KIND_ALIASES:
+        return KIND_ALIASES[t]
+    for word, k in KIND_KEYWORDS:
+        if word in t:
+            return k
+    return None
+
+
+def is_rule_kind(kind):
+    """速度に関係ない取締りか"""
+    return kind in RULE_KINDS
 
 DEFAULT_SETTINGS = {
     "alerts": {"1000": True, "500": True, "200": True, "pass": True},
@@ -35,6 +84,8 @@ DEFAULT_SETTINGS = {
     "voice_enabled": True,       # 残り距離の読み上げ
     "volume": 200,               # 0〜200（%）。100 を超えると増幅して鳴らす
     "front_filter": True,        # 進行方向の前方にあるオービスだけ対象にする
+    "rule_modes": {k: "alert" for k in RULE_KINDS},  # 速度に関係ない取締り：alert / display / off
+    "rule_distance": 200,        # 速度に関係ない取締りを知らせる距離 (m)
     "welcome_done": False,
     "settings_version": SETTINGS_VERSION,
 }
@@ -66,6 +117,9 @@ class Settings:
             for k, v in saved.items():
                 if k == "alerts" and isinstance(v, dict):
                     self.data["alerts"].update({kk: bool(vv) for kk, vv in v.items()})
+                elif k == "rule_modes" and isinstance(v, dict):
+                    self.data["rule_modes"].update({kk: vv for kk, vv in v.items()
+                                                    if kk in RULE_KINDS and vv in RULE_MODES})
                 elif k in self.data:
                     self.data[k] = v
             if saved.get("settings_version", 1) < 2:
@@ -87,6 +141,14 @@ class Settings:
 
     def alert_on(self, key):
         return bool(self.data["alerts"].get(key, True))
+
+    def rule_mode(self, kind):
+        """速度に関係ない取締りの扱い：alert（音と画面）/ display（画面だけ）/ off"""
+        return self.data["rule_modes"].get(kind, "alert")
+
+    def set_rule_mode(self, kind, mode):
+        self.data["rule_modes"][kind] = mode
+        self.save()
 
     def set_alert(self, key, on):
         self.data["alerts"][key] = bool(on)
@@ -114,7 +176,8 @@ def bundled_presets():
 
 
 def voice_file(key):
-    """残り距離の音声。~/.local/share/linux-radar/voice/<key>.mp3 があればそちらを優先"""
+    """残り距離の音声。~/.local/share/linux-radar/voice/<key>.mp3 があればそちらを優先
+    key は "1000" / "500" / "200" / "pass"、速度に関係ない取締りは "rule-<種類>" """
     user = USER_VOICE_DIR / f"{key}.mp3"
     if user.is_file():
         return user
@@ -246,22 +309,39 @@ class CameraStore:
 
     @staticmethod
     def _apply_presets(data):
-        """同梱の独自追加分のうち、まだ取り込んでいないものを足す。
-        一度取り込んだもの（preset_ids に記録）は、消したり編集したりしても上書き・復活させない"""
-        presets = bundled_presets()
+        """同梱の独自追加分（data/preset-cameras.json）を反映する
+        ・まだ取り込んでいないもの → 追加
+        ・取り込み済みで、自分で編集していないもの → 同梱の内容に合わせる（同梱から消えたら消す）
+        ・自分で編集・削除したもの → そのまま（復活・上書きしない）
+        取り込んだ id は preset_ids に記録する"""
+        presets = {c["id"]: c for c in bundled_presets()}
         seen = set(data.get("preset_ids") or [])
-        have = {c.get("id") for c in data.get("cameras") or []}
+        cams = data.setdefault("cameras", [])
         changed = False
-        for c in presets:
-            if c["id"] in seen:
+        keep = []
+        for c in cams:
+            if c.get("source") == "preset" and not c.get("edited"):
+                p = presets.get(c.get("id"))
+                if p is None:
+                    changed = True  # 同梱から外れた
+                    continue
+                fresh = new_camera(**{**p, "source": "preset", "osm_id": None, "edited": False})
+                if fresh != c:
+                    c.clear()
+                    c.update(fresh)
+                    changed = True
+            keep.append(c)
+        have = {c.get("id") for c in keep}
+        for pid, p in presets.items():
+            if pid in seen or pid in have:
                 continue
-            seen.add(c["id"])
+            keep.append(new_camera(**{**p, "source": "preset", "osm_id": None, "edited": False}))
             changed = True
-            if c["id"] not in have:
-                data.setdefault("cameras", []).append(
-                    new_camera(**{**c, "source": "preset", "osm_id": None, "edited": False}))
         if changed:
-            data["preset_ids"] = sorted(seen)
+            data["cameras"] = keep
+        if not set(presets) <= seen:
+            data["preset_ids"] = sorted(seen | set(presets))
+            changed = True
         return changed
 
     @staticmethod
