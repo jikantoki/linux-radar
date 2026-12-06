@@ -196,8 +196,10 @@ class WelcomePage(QWidget):
         osm_n, user_n = self.ctl.store.counts()
         ts = self.ctl.store.meta.get("osm_timestamp")
         if osm_n:
-            self.data_label.setText(f"日本国内のオービス {osm_n} 件を登録済みです"
-                                    + (f"（OpenStreetMap {ts[:10]} 時点）" if ts else "")
+            pre_n = self.ctl.store.preset_count()
+            self.data_label.setText(f"日本国内のオービス {osm_n + pre_n} 件を登録済みです"
+                                    + (f"（OpenStreetMap {ts[:10]} 時点"
+                                       + (f"・独自に調べた {pre_n} 件を含む" if pre_n else "") + "）" if ts else "")
                                     + (f"。自分で追加したもの {user_n} 件" if user_n else "")
                                     + "。そのまま使えます。")
         else:
@@ -484,7 +486,7 @@ class CamerasPage(QWidget):
                 name = "［オフ］" + name
             vals = [name, KINDS.get(c.get("kind"), ""), dir_text(c),
                     f"{c['limit']}" if c.get("limit") else "—",
-                    {"osm": "OSM", "user": "自分"}.get(c.get("source"), "") +
+                    {"osm": "OSM", "user": "自分", "preset": "レー探"}.get(c.get("source"), "") +
                     ("（編集済）" if c.get("edited") else "")]
             for i, val in enumerate(vals):
                 it = QTableWidgetItem(val)
@@ -493,7 +495,10 @@ class CamerasPage(QWidget):
                 self.table.setItem(r, i, it)
         osm_n, user_n = self.ctl.store.counts()
         ts = self.ctl.store.meta.get("osm_timestamp")
-        self.info.setText(f"全 {osm_n + user_n} 件（OSM {osm_n} 件・自分で追加 {user_n} 件）"
+        pre_n = self.ctl.store.preset_count()
+        self.info.setText(f"全 {len(self.ctl.store.cameras)} 件（OSM {osm_n} 件"
+                          + (f"・レー探の独自追加 {pre_n} 件" if pre_n else "")
+                          + f"・自分で追加 {user_n} 件）"
                           + (f"　OSM データ時点：{ts[:10]}" if ts else "")
                           + "　ダブルタップで編集")
 
@@ -690,7 +695,7 @@ class MapPage(QWidget):
         name = cam.get("name") or f"（名前なし）{cam['lat']:.5f}, {cam['lon']:.5f}"
         parts = [KINDS.get(cam.get("kind"), ""), dir_text(cam),
                  f"制限 {cam['limit']}km/h" if cam.get("limit") else "制限速度 不明",
-                 {"osm": "OpenStreetMap", "user": "自分で追加"}.get(cam.get("source"), "")
+                 {"osm": "OpenStreetMap", "user": "自分で追加", "preset": "レー探の独自追加"}.get(cam.get("source"), "")
                  + ("（編集済）" if cam.get("edited") else "")]
         if not cam.get("enabled", True):
             parts.append("<span style='color:#ffd23f'>警告オフ</span>")
@@ -724,6 +729,7 @@ class MapPage(QWidget):
         off = sum(1 for c in cams if not c.get("enabled", True))
         self.info.setText(f"全 {len(cams)} 件" + (f"（警告オフ {off} 件）" if off else "")
                           + "　<span style='color:#e3262f'>●</span> OSM"
+                          + "　<span style='color:#c77dff'>●</span> レー探の独自追加"
                           + "　<span style='color:#ff9f1a'>●</span> 自分で追加・編集"
                           + "　<span style='color:#2f8cff'>●</span> 現在地")
         self.update_panel()

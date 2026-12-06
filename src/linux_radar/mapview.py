@@ -30,6 +30,7 @@ JAPAN = (36.2, 137.6, 5.0)
 
 ACCENT = "#e3262f"
 OWN = "#ff9f1a"          # 自分で追加・編集したもの
+PRESET = "#c77dff"       # レー探が独自に追加して同梱しているもの
 OFF = "#7b848c"          # 警告オフのもの
 ME = "#2f8cff"
 
@@ -313,8 +314,10 @@ class MapWidget(QWidget):
     def _draw_marker(self, p, c, pt, r, big, selected):
         if not c.get("enabled", True):
             color = QColor(OFF)
-        elif c.get("source") != "osm" or c.get("edited"):
+        elif c.get("source") == "user" or c.get("edited"):
             color = QColor(OWN)
+        elif c.get("source") == "preset":
+            color = QColor(PRESET)
         else:
             color = QColor(ACCENT)
         if self.zoom >= 10 or selected:

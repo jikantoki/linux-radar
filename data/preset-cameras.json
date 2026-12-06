@@ -1,0 +1,55 @@
+{
+ "source": "レー探（エノキ電気）が独自に調べて追加したオービス情報",
+ "note": "id は変えないこと（取り込み済みかどうかの判定に使う）。追加するときは新しい id を付ける",
+ "updated_at": "2026-12-06",
+ "cameras": [
+  {
+   "id": "preset-0001",
+   "name": "湾岸道路　下り　湾岸習志野IC付近",
+   "lat": 35.6639964,
+   "lon": 140.0206092,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 60,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0002",
+   "name": "館山道　上り　袖ヶ浦市内",
+   "lat": 35.4120108,
+   "lon": 140.010064,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 60,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0003",
+   "name": "環七　内回り　江戸川区大杉",
+   "lat": 35.7085937,
+   "lon": 139.8798759,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 50,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0004",
+   "name": "環七　内回り　中川公園付近",
+   "lat": 35.7737746,
+   "lon": 139.845611,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 50,
+   "memo": "",
+   "enabled": true
+  }
+ ]
+}

@@ -39,6 +39,7 @@ install -m 644 "$ROOT"/data/sounds/*.mp3 "$SHARE/sounds/"
 install -m 644 "$ROOT"/data/voice/*.mp3 "$SHARE/voice/"
 install -m 644 "$ROOT"/data/ui/* "$SHARE/ui/"
 install -m 644 "$ROOT/data/osm-cameras.json" "$SHARE/"
+install -m 644 "$ROOT/data/preset-cameras.json" "$SHARE/"
 
 # デスクトップ統合・自動起動
 install -m 644 "$ROOT/packaging/linux-radar.desktop" \

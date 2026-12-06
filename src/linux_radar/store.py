@@ -106,6 +106,13 @@ def bundled_cameras():
     return _read_json(ASSET_DIR / "osm-cameras.json") or {}
 
 
+def bundled_presets():
+    """アプリに同梱している、独自に調べて追加したオービス情報（data/preset-cameras.json）"""
+    data = _read_json(ASSET_DIR / "preset-cameras.json") or {}
+    return [c for c in data.get("cameras") or []
+            if isinstance(c, dict) and c.get("id") and "lat" in c and "lon" in c]
+
+
 def voice_file(key):
     """残り距離の音声。~/.local/share/linux-radar/voice/<key>.mp3 があればそちらを優先"""
     user = USER_VOICE_DIR / f"{key}.mp3"
@@ -165,6 +172,8 @@ class CameraStore:
             self._apply_osm(data, seed)
             data["bundled_timestamp"] = seed_ts
             _atomic_write(CAMERAS_FILE, data)
+        if self._apply_presets(data):
+            _atomic_write(CAMERAS_FILE, data)
         self.meta = {k: v for k, v in data.items() if k not in ("cameras", "deleted_osm_ids")}
         self.deleted_osm_ids = set(data.get("deleted_osm_ids") or [])
         self.cameras = [new_camera(**c) for c in data.get("cameras") or []
@@ -192,8 +201,8 @@ class CameraStore:
         if not cam:
             return
         cam.update(fields)
-        if cam["source"] == "osm":
-            cam["edited"] = True  # 次の OSM 更新で上書きしない
+        if cam["source"] in ("osm", "preset"):
+            cam["edited"] = True  # 次の OSM 更新で上書きしない・「自分で編集した分」として扱う
         self.save()
 
     def delete(self, cam_id):
@@ -206,8 +215,12 @@ class CameraStore:
         self.save()
 
     def counts(self):
+        """(OSM 由来, 自分で追加) の件数。同梱の独自追加分は preset_count()"""
         osm = sum(1 for c in self.cameras if c["source"] == "osm")
-        return osm, len(self.cameras) - osm
+        return osm, len(self.cameras) - osm - self.preset_count()
+
+    def preset_count(self):
+        return sum(1 for c in self.cameras if c["source"] == "preset")
 
     # -- インポート
     def import_cameras(self, incoming, replace=False):
@@ -220,7 +233,7 @@ class CameraStore:
 
     def own_cameras(self):
         """自分で追加・編集したもの"""
-        return [c for c in self.cameras if c["source"] != "osm" or c.get("edited")]
+        return [c for c in self.cameras if c["source"] == "user" or c.get("edited")]
 
     # -- OSM データの取り込み
     def merge_osm(self, osm_data):
@@ -230,6 +243,26 @@ class CameraStore:
         self.cameras = data["cameras"]
         self.save()
         return added, removed
+
+    @staticmethod
+    def _apply_presets(data):
+        """同梱の独自追加分のうち、まだ取り込んでいないものを足す。
+        一度取り込んだもの（preset_ids に記録）は、消したり編集したりしても上書き・復活させない"""
+        presets = bundled_presets()
+        seen = set(data.get("preset_ids") or [])
+        have = {c.get("id") for c in data.get("cameras") or []}
+        changed = False
+        for c in presets:
+            if c["id"] in seen:
+                continue
+            seen.add(c["id"])
+            changed = True
+            if c["id"] not in have:
+                data.setdefault("cameras", []).append(
+                    new_camera(**{**c, "source": "preset", "osm_id": None, "edited": False}))
+        if changed:
+            data["preset_ids"] = sorted(seen)
+        return changed
 
     @staticmethod
     def _apply_osm(data, osm_data):

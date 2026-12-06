@@ -11,6 +11,7 @@ os.environ["XDG_CONFIG_HOME"] = str(tmp)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from linux_radar import store, transfer  # noqa: E402
 
+store.ASSET_DIR = Path(tempfile.mkdtemp())  # 同梱データの影響を受けないよう空のデータで
 s = store.CameraStore()
 s.merge_osm({"osm_timestamp": "2026-12-04T00:00:00Z", "cameras": [
     {"osm_id": 11, "name": "OSM 1", "lat": 35.0, "lon": 139.0, "direction": 90.0},

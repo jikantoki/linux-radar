@@ -42,15 +42,18 @@ assert c1["direction"] == 0.0 and c1["axis"] is None and "東名" in c1["name"],
 assert c2["direction"] is None and abs(c2["axis"] - 90) < 1 and c2["limit"] == 60, c2
 print("OSM 変換 OK:", c1["name"], c1["direction"], "/", c2["name"], c2["axis"])
 
-# --- 同梱データ：初回は同梱のオービス情報から作る
+# --- 同梱データ：初回は同梱のオービス情報（OSM）と独自追加分から作る
 bundled = store.bundled_cameras()
+presets = store.bundled_presets()
+osm_total, pre_total = len(bundled["cameras"]), len(presets)
 s = store.CameraStore()
-assert len(bundled["cameras"]) > 0 and len(s.cameras) == len(bundled["cameras"]), len(s.cameras)
+assert osm_total > 0 and pre_total > 0 and len(s.cameras) == osm_total + pre_total, len(s.cameras)
 assert s.meta.get("osm_timestamp") == bundled["osm_timestamp"]
-print("同梱データ OK:", len(s.cameras), "件", bundled["osm_timestamp"])
+assert s.preset_count() == pre_total and s.counts() == (osm_total, 0) and s.own_cameras() == []
+print("同梱データ OK:", osm_total, "件＋独自追加", pre_total, "件", bundled["osm_timestamp"])
 
-# 同梱データが新しくなったら、自分の追加・編集・削除を保ったまま取り込む
-first = s.cameras[0]["id"]
+# 同梱 OSM データが新しくなったら、自分の追加・編集・削除を保ったまま一度だけ取り込む
+first = next(c["id"] for c in s.cameras if c["source"] == "osm")
 s.add(store.new_camera(name="同梱テスト", lat=35.0, lon=139.0))
 s.delete(first)
 s.meta["osm_timestamp"] = "2000-01-01T00:00:00Z"  # 古い版のアプリで作ったデータのつもり
@@ -59,13 +62,28 @@ s.save()
 s = store.CameraStore()
 assert s.meta["osm_timestamp"] == bundled["osm_timestamp"]
 assert s.get(first) is None and any(c["name"] == "同梱テスト" for c in s.cameras)
-assert len(s.cameras) == len(bundled["cameras"]), len(s.cameras)
+assert len(s.cameras) == osm_total - 1 + pre_total + 1, len(s.cameras)
 s.meta["osm_timestamp"] = "2000-01-01T00:00:00Z"  # 一度取り込んだ版は、二度は取り込まない
 s.save()
 n = len(s.cameras)
-s.delete(s.cameras[0]["id"])
+s.delete(next(c["id"] for c in s.cameras if c["source"] == "osm"))
 assert len(store.CameraStore().cameras) == n - 1
 print("同梱データの更新 OK")
+
+# 独自追加分：消したものは復活させず、編集したものは上書きしない。新しく同梱されたものだけ足す
+s = store.CameraStore()
+p1, p2, p3 = (c["id"] for c in presets[:3])
+s.delete(p1)
+s.update(p2, name="独自分を編集")
+assert s.get(p2)["edited"] and s.get(p2) in s.own_cameras()
+s = store.CameraStore()
+assert s.get(p1) is None and s.get(p2)["name"] == "独自分を編集"
+s.delete(p3)
+s.meta["preset_ids"].remove(p3)  # p3 は「後の版で新しく同梱された」扱い
+s.save()
+s = store.CameraStore()
+assert s.get(p3) is not None and s.get(p3)["source"] == "preset" and s.get(p1) is None
+print("独自追加分 OK")
 
 # --- JSON の保存とマージ（ここからは同梱データの影響を受けないよう空のデータで）
 store.CAMERAS_FILE.unlink()
