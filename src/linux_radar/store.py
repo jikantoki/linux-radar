@@ -23,8 +23,8 @@ USER_VOICE_DIR = DATA_DIR / "voice"
 STAGES = [("1000", 1000, "1km先"), ("500", 500, "500m先"), ("200", 200, "200m先")]
 PASS_KEY = "pass"
 
-MAX_VOLUME = 200  # 100% を超えると音を増幅して鳴らす
-SETTINGS_VERSION = 2
+MAX_VOLUME = 500  # 100% を超えると音を増幅して鳴らす
+SETTINGS_VERSION = 3
 
 KINDS = {
     # 速度の取締り（1km・500m・200m・通過時に警告）
@@ -82,7 +82,7 @@ DEFAULT_SETTINGS = {
     "start_distance": 1500,      # 判定を始める距離 (m)
     "prefix_sound": "",          # 最初に鳴らす mp3（空なら既定の音）
     "voice_enabled": True,       # 残り距離の読み上げ
-    "volume": 200,               # 0〜200（%）。100 を超えると増幅して鳴らす
+    "volume": 300,               # 0〜500（%）。100 を超えると増幅して鳴らす（音が小さいので 300 以上がおすすめ）
     "front_filter": True,        # 進行方向の前方にあるオービスだけ対象にする
     "rule_modes": {k: "alert" for k in RULE_KINDS},  # 速度に関係ない取締り：alert / display / off
     "rule_distance": 200,        # 速度に関係ない取締りを知らせる距離 (m)
@@ -122,9 +122,10 @@ class Settings:
                                                     if kk in RULE_KINDS and vv in RULE_MODES})
                 elif k in self.data:
                     self.data[k] = v
-            if saved.get("settings_version", 1) < 2:
-                # 旧版の既定（90%）のままなら、新しい既定の 200% にする
-                if saved.get("volume") in (None, 90):
+            version = saved.get("settings_version", 1)
+            if version < SETTINGS_VERSION:
+                # 旧版の既定（1: 90%、2: 200%）のままなら、新しい既定の 300% にする
+                if saved.get("volume") in (None, {1: 90, 2: 200}.get(version)):
                     self.data["volume"] = DEFAULT_SETTINGS["volume"]
                 self.data["settings_version"] = SETTINGS_VERSION
         try:
@@ -175,14 +176,22 @@ def bundled_presets():
             if isinstance(c, dict) and c.get("id") and "lat" in c and "lon" in c]
 
 
-def voice_file(key):
-    """残り距離の音声。~/.local/share/linux-radar/voice/<key>.mp3 があればそちらを優先
-    key は "1000" / "500" / "200" / "pass"、速度に関係ない取締りは "rule-<種類>" """
-    user = USER_VOICE_DIR / f"{key}.mp3"
-    if user.is_file():
-        return user
-    f = ASSET_DIR / "voice" / f"{key}.mp3"
-    return f if f.is_file() else None
+def voice_file(key, kind=None):
+    """残り距離の音声。
+    key は "1000" / "500" / "200" / "pass"、速度に関係ない取締りは "rule-<種類>"。
+    速度の取締りは種類ごとに読み上げを変える（"tracking-500.mp3" なら「500メートル先、追尾式の取締りエリアです」）。
+    固定オービスと、種類ごとの音声が無いときは、種類の付かない "500.mp3"（「…オービスです」）を使う。
+    ~/.local/share/linux-radar/voice/ に置いたファイルは、同梱の音声より優先する
+    （<種類>-<key>.mp3 → <key>.mp3 → 同梱の <種類>-<key>.mp3 → 同梱の <key>.mp3 の順に探す）"""
+    names = [f"{key}.mp3"]
+    if kind and kind != "fixed" and not key.startswith("rule-"):
+        names.insert(0, f"{kind}-{key}.mp3")
+    for folder in (USER_VOICE_DIR, ASSET_DIR / "voice"):
+        for name in names:
+            f = folder / name
+            if f.is_file():
+                return f
+    return None
 
 
 # ---------------------------------------------------------------- オービス情報

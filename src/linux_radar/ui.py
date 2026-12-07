@@ -1239,6 +1239,15 @@ class SettingsPage(QWidget):
         row.addWidget(button("▶ 試聴", None, lambda: ctl.player.play_alert("500")))
         row.addStretch(1)
         cl.addLayout(row)
+        # 速度の取締りは種類ごとに読み上げが違う（「…オービスです」「…追尾式の取締りエリアです」など）
+        row = QHBoxLayout()
+        row.addWidget(label("種類ごとの読み上げ：", "muted"))
+        for kind, text in (("fixed", "固定オービス"), ("tracking", "追尾式"), ("photo", "光電管"),
+                           ("spot", "取締スポット"), ("other", "その他")):
+            row.addWidget(button(f"▶ {text}", None,
+                                 lambda _=False, k=kind: ctl.player.play_alert("500", k)))
+        row.addStretch(1)
+        cl.addLayout(row)
         cb = QCheckBox("残り距離を読み上げる")
         cb.setChecked(s["voice_enabled"])
         cb.toggled.connect(lambda on: s.__setitem__("voice_enabled", on))
@@ -1262,7 +1271,8 @@ class SettingsPage(QWidget):
         row.addWidget(minus)
         row.addWidget(self.vol_label)
         row.addWidget(plus)
-        row.addWidget(button("既定（200%）", None, lambda: step(store.DEFAULT_SETTINGS["volume"] - int(s["volume"]))))
+        row.addWidget(button(f"既定（{store.DEFAULT_SETTINGS['volume']}%）", None,
+                             lambda: step(store.DEFAULT_SETTINGS["volume"] - int(s["volume"]))))
         row.addStretch(1)
         cl.addLayout(row)
         self.vol_note = label("", "muted")
@@ -1326,13 +1336,15 @@ class SettingsPage(QWidget):
 
     def refresh_volume_note(self):
         vol = int(self.ctl.settings["volume"])
+        tip = (f"0〜{store.MAX_VOLUME}% で設定できます。警告音と読み上げの音が小さいため、"
+               "<b>300% 以上をおすすめします</b>。")
         if vol <= 100:
-            self.vol_note.setText("0〜200% で設定できます。100% を超えると音を増幅して鳴らします。")
+            self.vol_note.setText(tip + "100% を超えると音を増幅して鳴らします。")
         elif self.ctl.player.can_amplify():
-            self.vol_note.setText("100% を超える分は音を増幅して鳴らします。"
+            self.vol_note.setText(tip + "100% を超える分は音を増幅して鳴らします。"
                                   "音が割れて聞き取りにくいときは下げてください。")
         else:
-            self.vol_note.setText("<span style='color:#ffd23f'>100% を超える音量で鳴らすには mpv が必要です"
+            self.vol_note.setText(tip + "<br><span style='color:#ffd23f'>100% を超える音量で鳴らすには mpv が必要です"
                                   "（sudo apt install mpv）。いまは 100% で鳴らします。</span>")
 
     # -- OSM から取り直す

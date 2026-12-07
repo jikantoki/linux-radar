@@ -111,7 +111,7 @@ def main():
                     if ev.display:
                         self.overlay.show_alert(ev.key, ev.camera, ev.distance, speed_kmh)
                         if ev.sound:
-                            self.player.play_alert(ev.key)
+                            self.player.play_alert(ev.key, ev.camera.get("kind"))
                     elif ev.kind == PASS_KEY:
                         self.overlay.end_if(cid)
                     else:

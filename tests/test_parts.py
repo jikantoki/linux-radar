@@ -138,17 +138,37 @@ s2 = store.CameraStore()
 assert len(s2.cameras) == 3 and 1 in s2.deleted_osm_ids
 print("JSON マージ OK:", names, "保存先:", store.CAMERAS_FILE)
 
-# --- 設定：音量は 0〜200%、旧版の既定（90%）は 200% にする
+# --- 設定：音量は 0〜500%、旧版の既定（90%・200%）は 300% にする
 import json  # noqa: E402
 store.SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
 store.SETTINGS_FILE.write_text(json.dumps({"volume": 90, "welcome_done": True}))
-assert store.Settings()["volume"] == 200
+assert store.Settings()["volume"] == 300
 store.SETTINGS_FILE.write_text(json.dumps({"volume": 60}))
 assert store.Settings()["volume"] == 60
 store.SETTINGS_FILE.write_text(json.dumps({"volume": 90, "settings_version": 2}))
 assert store.Settings()["volume"] == 90
-store.SETTINGS_FILE.write_text(json.dumps({"volume": 999, "settings_version": 2}))
+store.SETTINGS_FILE.write_text(json.dumps({"volume": 200, "settings_version": 2}))
+assert store.Settings()["volume"] == 300
+store.SETTINGS_FILE.write_text(json.dumps({"volume": 200, "settings_version": 3}))
 assert store.Settings()["volume"] == 200
+store.SETTINGS_FILE.write_text(json.dumps({"volume": 999, "settings_version": 3}))
+assert store.Settings()["volume"] == 500
 store.SETTINGS_FILE.unlink()
-assert store.Settings()["volume"] == 200
+assert store.Settings()["volume"] == 300
 print("音量の設定 OK")
+
+# --- 読み上げ：速度の取締りは種類ごと、固定オービスと音声の無い種類は共通の音声
+store.ASSET_DIR = real_assets
+assert store.voice_file("500", "fixed").name == "500.mp3"
+assert store.voice_file("500").name == "500.mp3"
+for k in ("tracking", "photo", "spot", "other"):
+    for key in ("1000", "500", "200", "pass"):
+        assert store.voice_file(key, k).name == f"{k}-{key}.mp3", (k, key)
+assert store.voice_file("500", "unknown").name == "500.mp3"
+assert store.voice_file("rule-signal", "signal").name == "rule-signal.mp3"
+store.USER_VOICE_DIR.mkdir(parents=True, exist_ok=True)
+(store.USER_VOICE_DIR / "500.mp3").write_bytes(b"x")  # 自分で差し替えた共通の音声は、すべての種類で優先
+assert store.voice_file("500", "tracking") == store.USER_VOICE_DIR / "500.mp3"
+(store.USER_VOICE_DIR / "tracking-500.mp3").write_bytes(b"x")
+assert store.voice_file("500", "tracking") == store.USER_VOICE_DIR / "tracking-500.mp3"
+print("種類ごとの読み上げ OK")

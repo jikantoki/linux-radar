@@ -1,7 +1,7 @@
 """警告音の再生：最初の音（mp3, 選択可）→ 残り距離の音声 の順に鳴らす
 
 Qt Multimedia が使えればそれで、使えなければ mpv / ffplay で鳴らす。
-音量は 0〜200%。Qt Multimedia は 100% までしか出せないので、
+音量は 0〜500%。Qt Multimedia は 100% までしか出せないので、
 100% を超えるときは mpv / ffplay の音量フィルターで増幅して鳴らす。
 """
 import shutil
@@ -37,11 +37,11 @@ class AlertPlayer(QObject):
             return Path(p)
         return store.default_prefix_sound()
 
-    def play_alert(self, key):
-        """key: "1000" / "500" / "200" / "pass" """
+    def play_alert(self, key, kind=None):
+        """key: "1000" / "500" / "200" / "pass" / "rule-<種類>"、kind: オービスの種類（読み上げを変える）"""
         files = [self.prefix_file()]
         if self.settings["voice_enabled"]:
-            v = store.voice_file(key)
+            v = store.voice_file(key, kind)
             if v:
                 files.append(v)
         self.play_files(files)
@@ -65,7 +65,7 @@ class AlertPlayer(QObject):
             self.proc.kill()
 
     def _volume(self):
-        """設定の音量（0〜200 %）"""
+        """設定の音量（0〜500 %）"""
         try:
             return max(0, min(store.MAX_VOLUME, int(self.settings["volume"])))
         except (TypeError, ValueError):
