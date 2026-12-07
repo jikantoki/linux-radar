@@ -190,8 +190,10 @@ def main():
             read()
     server.newConnection.connect(on_client)
 
-    if not args.background or not ctl.settings["welcome_done"]:
-        ctl.show_window()  # 初回はようこそ画面を出す
+    # --background（ログイン時の自動起動・インストール直後の起動）では、初回でも画面は出さずに
+    # 裏で見張りだけ始める。ようこそ画面は、利用者が自分で開いたときに表示される。
+    if not args.background:
+        ctl.show_window()
     return app.exec()
 
 
