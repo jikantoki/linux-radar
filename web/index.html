@@ -53,6 +53,11 @@
         <input id="q" type="search" placeholder="名前で検索（例：環七、湾岸）" autocomplete="off">
         <div class="filters" id="filters"></div>
         <div class="count" id="count">読み込んでいます…</div>
+        <div class="downloads" id="downloads">
+          <span>表示中の一覧をダウンロード</span>
+          <button type="button" class="dl-btn" data-dl="csv" disabled title="Excel などで開けます">CSV</button>
+          <button type="button" class="dl-btn" data-dl="json" disabled title="アプリ「レー探」の形式">JSON</button>
+        </div>
       </div>
       <ul class="spot-list" id="list" aria-label="取締スポットの一覧"></ul>
     </aside>

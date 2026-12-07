@@ -60,6 +60,15 @@ a { color: #8ec5ff; }
 .chip .mk { width: 10px; height: 10px; border-radius: 50%; background: var(--osm); }
 .chip .mk.sq { border-radius: 3px; background: var(--rule); }
 .count { font-size: 13px; color: var(--muted); padding: 4px 2px 0; }
+.downloads { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--muted); padding: 6px 2px 2px; }
+.downloads span { margin-right: auto; }
+.dl-btn {
+  border: 1px solid var(--line); background: var(--panel2); color: var(--text);
+  border-radius: 8px; padding: 4px 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.dl-btn::before { content: "↓ "; color: var(--muted); }
+.dl-btn:hover { border-color: #56616c; }
+.dl-btn:disabled { opacity: .45; cursor: default; }
 .spot-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; }
 .spot-list li {
   display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border-radius: 10px; cursor: pointer;

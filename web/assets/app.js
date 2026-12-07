@@ -150,6 +150,7 @@
     });
     const ts = window.__radar && window.__radar.osmTimestamp;
     $("#count").textContent = `${list.length} 件を表示（全 ${spots.length} 件）` + (ts ? `　OSM ${ts.slice(0, 10)} 時点` : "");
+    document.querySelectorAll("[data-dl]").forEach((b) => { b.disabled = !list.length; });
     $("#list").innerHTML = list.length ? list.map((c) => {
       const badgeCls = ["badge", c.source === "preset" ? "preset" : "", isRule(c.kind) ? "rule" : ""].join(" ");
       const badge = ICON_KINDS.includes(c.kind)
@@ -197,6 +198,52 @@
     const v = location.hash.match(/^#map=(\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)\/(-?\d+(?:\.\d+)?)$/);
     if (v) map.setView([+v[2], +v[3]], +v[1]);
   }
+
+  // ------------------------------------------------------------ ダウンロード
+  // アプリ「レー探」の「オービス」→「インポート」でそのまま読み込める形式で書き出す
+  const ATTRIBUTION = "出典が osm のデータは © OpenStreetMap contributors（ODbL 1.0 https://www.openstreetmap.org/copyright）";
+  const today = () => new Date().toISOString().slice(0, 10).replace(/-/g, "");
+
+  function saveFile(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function toCsv(list) {
+    const cell = (v) => {
+      const s = v == null ? "" : String(v);
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const head = ["名前", "緯度", "経度", "種類", "向き", "制限速度", "メモ", "出典", "osm_id"];
+    const rows = list.map((c) => [c.name || "", c.lat, c.lon, KINDS[c.kind] || "その他",
+      c.direction == null ? "" : c.direction, c.limit || "", c.memo || "", c.source, c.osm_id || ""]);
+    const lines = [head, ...rows].map((r) => r.map(cell).join(","));
+    if (list.some((c) => c.source === "osm")) lines.push("", "# " + ATTRIBUTION);  // 読み込むときは # の行を飛ばす
+    return "\ufeff" + lines.join("\r\n") + "\r\n";   // Excel で文字化けしないよう BOM を付ける
+  }
+
+  function toJson(list) {
+    const keys = ["id", "name", "lat", "lon", "kind", "direction", "axis", "limit", "memo", "source", "osm_id"];
+    return JSON.stringify({
+      format: "linux-radar-cameras",
+      version: 1,
+      exported_at: new Date().toISOString(),
+      license_note: ATTRIBUTION,
+      osm_timestamp: (window.__radar && window.__radar.osmTimestamp) || null,
+      cameras: list.map((c) => Object.fromEntries(keys.map((k) => [k, c[k] ?? null]))),
+    }, null, 1) + "\n";
+  }
+
+  document.querySelectorAll("[data-dl]").forEach((b) => b.addEventListener("click", () => {
+    const list = visible();
+    if (!list.length) return;
+    const all = list.length === spots.length ? "all" : "filtered";
+    if (b.dataset.dl === "csv") saveFile(`radar-spots-${all}-${today()}.csv`, toCsv(list), "text/csv;charset=utf-8");
+    else saveFile(`radar-spots-${all}-${today()}.json`, toJson(list), "application/json");
+  }));
 
   // ------------------------------------------------------------ 操作
   $("#q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
