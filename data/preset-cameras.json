@@ -2,7 +2,7 @@
  "source": "レー探（エノキ電気）が独自に調べて追加したオービス情報",
  "note": "data/preset-cameras.csv から tools/presets.py で作るファイル。直接編集しないこと",
  "updated_at": "2026-12-07",
- "last_id": 96,
+ "last_id": 98,
  "cameras": [
   {
    "id": "preset-0001",
@@ -1150,6 +1150,30 @@
    "lat": 35.7010549,
    "lon": 139.6828523,
    "kind": "signal",
+   "direction": null,
+   "axis": null,
+   "limit": null,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0097",
+   "name": "環七　外回り（側道）　鹿浜橋付近",
+   "lat": 35.7787118,
+   "lon": 139.7486462,
+   "kind": "stop",
+   "direction": null,
+   "axis": null,
+   "limit": null,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0098",
+   "name": "国道14号　下り（側道）　小松川警察署前",
+   "lat": 35.7022966,
+   "lon": 139.8637675,
+   "kind": "stop",
    "direction": null,
    "axis": null,
    "limit": null,
