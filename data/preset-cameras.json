@@ -2,7 +2,7 @@
  "source": "レー探（エノキ電気）が独自に調べて追加したオービス情報",
  "note": "data/preset-cameras.csv から tools/presets.py で作るファイル。直接編集しないこと",
  "updated_at": "2026-12-07",
- "last_id": 98,
+ "last_id": 100,
  "cameras": [
   {
    "id": "preset-0001",
@@ -1173,6 +1173,30 @@
    "name": "国道14号　下り（側道）　小松川警察署前",
    "lat": 35.7022966,
    "lon": 139.8637675,
+   "kind": "stop",
+   "direction": null,
+   "axis": null,
+   "limit": null,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0099",
+   "name": "第三京浜　上り　玉川IC",
+   "lat": 35.6073689,
+   "lon": 139.6405303,
+   "kind": "stop",
+   "direction": null,
+   "axis": null,
+   "limit": null,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0100",
+   "name": "首都高速中央環状線　内回り（出口）　小菅IC",
+   "lat": 35.7510136,
+   "lon": 139.8210764,
    "kind": "stop",
    "direction": null,
    "axis": null,
