@@ -124,13 +124,16 @@ def main():
         def on_gps_status(self):
             if self.gps.has_fix():
                 tip = f"レー探：見張り中（{self.gps.source_label()}）"
+            elif self.gps.link_devices():
+                tip = "レー探：スマホと通信中・位置情報を取得中"
             else:
                 tip = "レー探：GPS 未接続"
             self.tray.setToolTip(tip)
             self.refresh_window()
 
         def notify_no_gps(self):
-            if not self._ever_fix and not self.gps.has_fix():
+            # スマホとつながっていれば位置を取得中なので、「見つからない」とは知らせない
+            if not self._ever_fix and not self.gps.has_fix() and not self.gps.link_devices():
                 self.tray.showMessage(
                     "レー探：GPS が見つかりません",
                     "USB の GPS 受信機をつなぐか、Motivnavi Link を入れた Android スマホと "

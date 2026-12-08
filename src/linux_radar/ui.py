@@ -39,6 +39,7 @@ QLabel#muted, QLabel.muted {{ color:#9aa4ae; }}
 QLabel#big {{ font-size:64px; font-weight:800; }}
 QFrame#card {{ background:#1f252b; border-radius:16px; }}
 QFrame#warn {{ background:#3a1d1f; border:2px solid {ACCENT}; border-radius:16px; }}
+QFrame#wait {{ background:#33301c; border:2px solid #ffd23f; border-radius:16px; }}
 QPushButton {{ background:#2b333b; border:none; border-radius:12px; padding:12px 18px;
                min-height:28px; font-weight:600; }}
 QPushButton:pressed {{ background:#3a444e; }}
@@ -114,6 +115,16 @@ def scroll_page(inner):
     sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     sa.setWidget(inner)
     return touch_scroll(sa)
+
+
+def link_waiting_html(names):
+    """スマホと Bluetooth でつながっているが、まだ位置が届いていないとき"""
+    return (
+        f"<b>スマホ（{'・'.join(names)}）と通信できています。位置情報を取得中です。</b>"
+        "<p style='margin-top:6px'>スマホが現在地をつかむと、自動で見張りを始めます。"
+        "屋内や屋根の下、走り出した直後は、つかむまでに時間がかかることがあります。</p>"
+        "<p style='color:#c9c3a0'>しばらく待っても変わらないときは、スマホの位置情報がオンになっているか、"
+        "Motivnavi Link の位置情報の権限が「常に許可」になっているかを確かめてください。</p>")
 
 
 def no_gps_help_html(link_error=""):
@@ -224,6 +235,7 @@ class StatusPage(QWidget):
         v.addWidget(label("状態", "h1"))
 
         self.help_card, hl = card("warn")
+        self.help_qr = []
         hrow = QHBoxLayout()
         hrow.setSpacing(20)
         hcol = QVBoxLayout()
@@ -244,6 +256,7 @@ class StatusPage(QWidget):
             qr.setStyleSheet("background:#ffffff; border-radius:10px; padding:6px;")
             qbox.addWidget(qr, 0, Qt.AlignmentFlag.AlignHCenter)
             cap = label("スマホで読み取って<br>Motivnavi Link を入手", "muted")
+            self.help_qr = [qr, cap]
             cap.setAlignment(Qt.AlignmentFlag.AlignHCenter)
             qbox.addWidget(cap)
             qbox.addStretch(1)
@@ -290,9 +303,18 @@ class StatusPage(QWidget):
     def refresh(self):
         ctl = self.ctl
         has = ctl.gps.has_fix()
-        self.help_card.setVisible(not has)
-        self.help_label.setText(no_gps_help_html(ctl.gps.link.error))
         links = ctl.gps.link_devices()
+        self.help_card.setVisible(not has)
+        # スマホとつながっていれば「通信できている・位置を取得中」、つながっていなければつなぎ方を出す
+        waiting = bool(links)
+        name = "wait" if waiting else "warn"
+        if self.help_card.objectName() != name:
+            self.help_card.setObjectName(name)
+            self.help_card.style().unpolish(self.help_card)
+            self.help_card.style().polish(self.help_card)
+        for w in self.help_qr:
+            w.setVisible(not waiting)
+        self.help_label.setText(link_waiting_html(links) if waiting else no_gps_help_html(ctl.gps.link.error))
         if has:
             fx = ctl.gps.last_fix
             self.gps.setText(f"<b>受信中</b><br>{ctl.gps.source_label()}<br>"
@@ -306,8 +328,12 @@ class StatusPage(QWidget):
             else:
                 self.ahead.setText("5km 以内にはありません")
         else:
-            self.gps.setText("<b style='color:#ff8a8f'>未接続</b>"
-                             + (f"<br>Bluetooth 接続中：{', '.join(links)}（位置待ち）" if links else ""))
+            if links:
+                self.gps.setText("<b style='color:#ffd23f'>位置情報を取得中</b>"
+                                 f"<br>Bluetooth で通信中：{', '.join(links)}"
+                                 "<br><span style='color:#9aa4ae'>スマホが現在地をつかむのを待っています</span>")
+            else:
+                self.gps.setText("<b style='color:#ff8a8f'>未接続</b>")
             self.speed.setText("--")
             self.ahead.setText("現在地が分かると表示します")
         n = len(ctl.engine.cameras)
