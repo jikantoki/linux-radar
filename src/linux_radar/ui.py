@@ -21,8 +21,8 @@ from .store import KINDS, PASS_KEY, RULE_KINDS, RULE_MODES, STAGES, is_rule_kind
 APP_NAME = "レー探"
 ACCENT = "#e3262f"
 CHECK = (store.ASSET_DIR / "ui" / "check.svg").as_posix()
-# Motivnavi Link の入手先（APK の直接ダウンロード）。変えるときは tools/gen-qr.py で QR も作り直す
-LINK_DOWNLOAD_URL = "https://github.com/jikantoki/motivnavi-link/raw/main/app-release.apk"
+# Motivnavi Link の入手先（Google Play）。変えるときは tools/gen-qr.py で QR も作り直す
+LINK_DOWNLOAD_URL = "https://play.google.com/store/apps/details?id=xyz.enoki.motivnavi.link"
 LINK_QR = store.ASSET_DIR / "ui" / "link-qr.png"
 # 取締スポット一覧の Web 版（このリポジトリの web/ を公開したもの）
 WEB_URL = "https://speed.enoki.xyz"
