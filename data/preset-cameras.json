@@ -1,8 +1,8 @@
 {
  "source": "レー探（エノキ電気）が独自に調べて追加したオービス情報",
  "note": "data/preset-cameras.csv から tools/presets.py で作るファイル。直接編集しないこと",
- "updated_at": "2026-12-07",
- "last_id": 100,
+ "updated_at": "2026-12-16",
+ "last_id": 103,
  "cameras": [
   {
    "id": "preset-0001",
@@ -1201,6 +1201,42 @@
    "direction": null,
    "axis": null,
    "limit": null,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0101",
+   "name": "道央自動車道　上り（苫小牧方面）　苫小牧市植苗565",
+   "lat": 42.7361969,
+   "lon": 141.6556028,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 100,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0102",
+   "name": "道東自動車道　下り（帯広方面）　千歳市中央417-1",
+   "lat": 42.8776581,
+   "lon": 141.7235667,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 100,
+   "memo": "",
+   "enabled": true
+  },
+  {
+   "id": "preset-0103",
+   "name": "道央自動車道　上り（札幌方面）　奈井江町奈井江1193",
+   "lat": 43.4361442,
+   "lon": 141.9198497,
+   "kind": "fixed",
+   "direction": null,
+   "axis": null,
+   "limit": 100,
    "memo": "",
    "enabled": true
   }
